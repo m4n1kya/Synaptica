@@ -125,6 +125,35 @@ class Fact(BaseModel):
             return True
         return False
 
+    @property
+    def extracted_datetime(self) -> Optional[datetime]:
+        """Parse extracted_at ISO string into a datetime object safely."""
+        if not self.extracted_at:
+            return None
+        try:
+            return datetime.fromisoformat(self.extracted_at)
+        except (ValueError, TypeError):
+            return None
+
+    def is_newer_than(self, other: "Fact") -> bool:
+        """Compare extraction timestamp against another Fact."""
+        if not isinstance(other, Fact):
+            return False
+        dt_self = self.extracted_datetime
+        dt_other = other.extracted_datetime
+        if dt_self and dt_other:
+            return dt_self > dt_other
+        return self.extracted_at > other.extracted_at
+
+    def has_numeric_range(self) -> bool:
+        """Detect whether statement or value represents a range (e.g. '6.5% - 7.0%' or '10 to 20')."""
+        import re
+        target_texts = [self.statement]
+        if self.value:
+            target_texts.append(self.value)
+        range_pattern = re.compile(r'\b\d+(?:\.\d+)?\s*(?:-|–|—|to)\s*\d+(?:\.\d+)?\b', re.IGNORECASE)
+        return any(bool(range_pattern.search(t)) for t in target_texts)
+
     def to_export_dict(self) -> dict:
         """Serialize fact with computed presentation fields (citation, confidence percentage)."""
         data = self.model_dump()
@@ -133,6 +162,7 @@ class Fact(BaseModel):
         data["is_numeric"] = self.is_numeric()
         data["word_count"] = self.word_count
         data["statement_summary"] = self.statement_summary()
+        data["has_numeric_range"] = self.has_numeric_range()
         return data
 
 

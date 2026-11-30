@@ -324,6 +324,45 @@ def test_document_display_name_and_export_dict():
     assert export_fallback["is_ready"] is False
 
 
+def test_fact_recency_and_range_helpers():
+    """Verify Fact.extracted_datetime, is_newer_than, and has_numeric_range helpers."""
+    f_old = Fact(
+        id="f_old",
+        statement="GDP grew by 7.0%",
+        value="7.0",
+        extracted_at="2026-01-01T10:00:00",
+    )
+    f_new = Fact(
+        id="f_new",
+        statement="GDP growth revised to 6.5% - 7.0% range",
+        value="6.5 - 7.0",
+        extracted_at="2026-01-02T10:00:00",
+    )
+    f_invalid_date = Fact(
+        id="f_inv",
+        statement="Interest rate was 6.5%",
+        extracted_at="invalid-iso-date",
+    )
+
+    assert f_old.extracted_datetime is not None
+    assert f_old.extracted_datetime.year == 2026
+    assert f_invalid_date.extracted_datetime is None
+
+    assert f_new.is_newer_than(f_old) is True
+    assert f_old.is_newer_than(f_new) is False
+    assert f_new.is_newer_than("not a fact") is False
+
+    assert f_new.has_numeric_range() is True
+    assert f_old.has_numeric_range() is False
+
+    f_range_word = Fact(id="f_rw", statement="Projected growth of 10 to 12 percent")
+    assert f_range_word.has_numeric_range() is True
+
+    export = f_new.to_export_dict()
+    assert export["has_numeric_range"] is True
+
+
+
 
 
 
