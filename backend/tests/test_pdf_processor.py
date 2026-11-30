@@ -236,4 +236,22 @@ def test_extract_pdf_text_dates_and_formatting():
     assert content.metadata["modification_date"] == "2024-02-12"
 
 
+def test_document_content_reading_time_and_page_density():
+    """Verify reading time estimates and word density on PageContent and DocumentContent."""
+    p1 = PageContent(page_number=1, text="Word " * 100, word_count=100)
+    p2 = PageContent(page_number=2, text="Word " * 300, word_count=300)
+    doc = DocumentContent(filename="report.pdf", total_pages=2, pages=[p1, p2])
+
+    assert p1.reading_time_minutes == 0.5
+    assert p2.reading_time_minutes == 1.5
+    assert doc.total_words == 400
+    assert doc.estimated_reading_time_minutes == 2.0
+    assert doc.average_words_per_page == 200.0
+
+    empty_doc = DocumentContent(filename="empty.pdf", total_pages=0, pages=[])
+    assert empty_doc.average_words_per_page == 0.0
+    assert empty_doc.estimated_reading_time_minutes == 0.0
+
+
+
 

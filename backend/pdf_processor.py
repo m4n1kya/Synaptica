@@ -20,6 +20,11 @@ class PageContent:
     has_tables: bool = False
     has_images: bool = False
 
+    @property
+    def reading_time_minutes(self) -> float:
+        """Estimated reading time for this page at 200 words per minute."""
+        return round(self.word_count / 200, 2)
+
 
 @dataclass
 class DocumentContent:
@@ -38,6 +43,16 @@ class DocumentContent:
     def total_characters(self) -> int:
         """Sum of characters across all extracted pages."""
         return sum(p.char_count for p in self.pages)
+
+    @property
+    def estimated_reading_time_minutes(self) -> float:
+        """Estimated total reading time in minutes assuming 200 words per minute."""
+        return round(self.total_words / 200, 1)
+
+    @property
+    def average_words_per_page(self) -> float:
+        """Average word density per page."""
+        return round(self.total_words / self.total_pages, 1) if self.total_pages > 0 else 0.0
 
 
 def format_pdf_date(date_str: str) -> str:
