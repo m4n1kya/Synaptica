@@ -199,6 +199,18 @@ async def export_knowledge_graph(user_id: Optional[str] = Depends(get_optional_u
         "stats": stats_dict,
     }
 
+
+@app.get("/api/matrix/document-pairs")
+async def get_document_pairs_matrix(user_id: Optional[str] = Depends(get_optional_user)) -> Dict[str, Any]:
+    """Retrieve relationship distribution counts grouped by canonical document pairs."""
+    store = FirestoreStore(user_id) if user_id else demo_store
+    matrix = store.get_document_pair_relationship_counts()
+    return {
+        "status": "ok",
+        "total_pairs": len(matrix),
+        "pairs": matrix,
+    }
+
 # -- Documents --------------------------------------------------------------
 
 @app.get("/api/documents")

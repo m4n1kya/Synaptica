@@ -120,6 +120,41 @@ def test_export_endpoint_authenticated():
         assert data["stats"]["total_facts"] == 1
 
 
+def test_document_pairs_matrix_endpoint_demo():
+    """Verify /api/matrix/document-pairs returns pairwise relationship aggregations in demo mode."""
+    response = client.get("/api/matrix/document-pairs")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "ok"
+    assert "total_pairs" in data
+    assert "pairs" in data
+    assert isinstance(data["pairs"], dict)
+    if data["total_pairs"] > 0:
+        first_pair = next(iter(data["pairs"].values()))
+        assert "total" in first_pair
+        assert "corroborates" in first_pair
+        assert "contradicts" in first_pair
+
+
+def test_document_pairs_matrix_endpoint_authenticated():
+    """Verify /api/matrix/document-pairs operates on authenticated user workspace."""
+    with patch("firebase_admin.auth.verify_id_token", return_value={"uid": "user_auth_matrix"}), \
+         patch("main.FirestoreStore") as MockStore:
+        mock_instance = MockStore.return_value
+        mock_instance.get_document_pair_relationship_counts.return_value = {
+            "d1__d2": {"corroborates": 2, "contradicts": 0, "total": 2}
+        }
+
+        response = client.get("/api/matrix/document-pairs", headers={"Authorization": "Bearer matrix_token"})
+        assert response.status_code == 200
+        data = response.json()
+        assert data["status"] == "ok"
+        assert data["total_pairs"] == 1
+        assert "d1__d2" in data["pairs"]
+        assert data["pairs"]["d1__d2"]["total"] == 2
+
+
+
 
 
 def test_documents_endpoint():
