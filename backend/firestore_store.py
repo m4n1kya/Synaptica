@@ -134,3 +134,29 @@ class FirestoreStore:
         for r in self.get_relationships():
             counts[r.relationship_type] = counts.get(r.relationship_type, 0) + 1
         return counts
+
+    def get_document_pair_relationship_counts(self) -> Dict[str, Dict[str, int]]:
+        """Return relationship breakdown counts grouped by canonical document pairs for the authenticated user."""
+        matrix: Dict[str, Dict[str, int]] = {}
+        facts_by_id = {f.id: f for f in self.get_all_facts()}
+        for r in self.get_relationships():
+            fact_a = facts_by_id.get(r.fact_a_id)
+            fact_b = facts_by_id.get(r.fact_b_id)
+            if not fact_a or not fact_b:
+                continue
+            doc_a_id = fact_a.source_doc_id
+            doc_b_id = fact_b.source_doc_id
+            if not doc_a_id or not doc_b_id or doc_a_id == doc_b_id:
+                continue
+            pair_key = f"{doc_a_id}__{doc_b_id}" if doc_a_id <= doc_b_id else f"{doc_b_id}__{doc_a_id}"
+            if pair_key not in matrix:
+                matrix[pair_key] = {
+                    "corroborates": 0,
+                    "contradicts": 0,
+                    "contextual_difference": 0,
+                    "extraction_failure": 0,
+                    "total": 0,
+                }
+            matrix[pair_key][r.relationship_type] = matrix[pair_key].get(r.relationship_type, 0) + 1
+            matrix[pair_key]["total"] += 1
+        return matrix

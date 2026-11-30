@@ -263,4 +263,28 @@ def test_firestore_store_get_relationship_type_counts(mock_get_db):
     assert counts["extraction_failure"] == 0
 
 
+@patch("firestore_store.get_db")
+def test_firestore_store_document_pair_relationship_counts(mock_get_db):
+    """Verify FirestoreStore.get_document_pair_relationship_counts tallies inter-doc pairs."""
+    mock_db = MagicMock()
+    mock_get_db.return_value = mock_db
+
+    from firestore_store import FirestoreStore
+    from models import Fact, Relationship
+    store = FirestoreStore("user_matrix_test")
+
+    f1 = Fact(id="fa", statement="Fa", source_doc_id="d1")
+    f2 = Fact(id="fb", statement="Fb", source_doc_id="d2")
+    r1 = Relationship(id="r1", fact_a_id="fa", fact_b_id="fb", relationship_type="corroborates")
+
+    with patch.object(store, "get_all_facts", return_value=[f1, f2]), \
+         patch.object(store, "get_relationships", return_value=[r1]):
+        matrix = store.get_document_pair_relationship_counts()
+
+    assert "d1__d2" in matrix
+    assert matrix["d1__d2"]["total"] == 1
+    assert matrix["d1__d2"]["corroborates"] == 1
+
+
+
 

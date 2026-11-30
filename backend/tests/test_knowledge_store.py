@@ -268,4 +268,31 @@ def test_knowledge_store_relationship_type_counts():
     assert counts["extraction_failure"] == 0
 
 
+def test_knowledge_store_document_pair_relationship_counts():
+    """Verify get_document_pair_relationship_counts aggregates inter-document pairs correctly."""
+    store = KnowledgeStore(load_demo=False)
+    f1 = Fact(id="f1", statement="S1", source_doc_id="doc_a")
+    f2 = Fact(id="f2", statement="S2", source_doc_id="doc_b")
+    f3 = Fact(id="f3", statement="S3", source_doc_id="doc_b")
+    f4 = Fact(id="f4", statement="S4", source_doc_id="doc_a")
+
+    store.add_fact(f1)
+    store.add_fact(f2)
+    store.add_fact(f3)
+    store.add_fact(f4)
+
+    # Cross-document relationships
+    store.add_relationship(Relationship(id="r1", fact_a_id="f1", fact_b_id="f2", relationship_type="corroborates"))
+    store.add_relationship(Relationship(id="r2", fact_a_id="f1", fact_b_id="f3", relationship_type="contradicts"))
+    # Intra-document relationship (should be ignored in inter-doc pair matrix)
+    store.add_relationship(Relationship(id="r3", fact_a_id="f1", fact_b_id="f4", relationship_type="corroborates"))
+
+    matrix = store.get_document_pair_relationship_counts()
+    assert "doc_a__doc_b" in matrix
+    assert matrix["doc_a__doc_b"]["corroborates"] == 1
+    assert matrix["doc_a__doc_b"]["contradicts"] == 1
+    assert matrix["doc_a__doc_b"]["total"] == 2
+
+
+
 

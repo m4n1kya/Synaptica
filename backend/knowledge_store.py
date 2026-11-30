@@ -148,6 +148,31 @@ class KnowledgeStore:
             counts[r.relationship_type] = counts.get(r.relationship_type, 0) + 1
         return counts
 
+    def get_document_pair_relationship_counts(self) -> Dict[str, Dict[str, int]]:
+        """Return relationship breakdown counts grouped by canonical document pairs (e.g. 'doc_a__doc_b')."""
+        matrix: Dict[str, Dict[str, int]] = {}
+        for r in self.relationships.values():
+            fact_a = self.facts.get(r.fact_a_id)
+            fact_b = self.facts.get(r.fact_b_id)
+            if not fact_a or not fact_b:
+                continue
+            doc_a_id = fact_a.source_doc_id
+            doc_b_id = fact_b.source_doc_id
+            if not doc_a_id or not doc_b_id or doc_a_id == doc_b_id:
+                continue
+            pair_key = f"{doc_a_id}__{doc_b_id}" if doc_a_id <= doc_b_id else f"{doc_b_id}__{doc_a_id}"
+            if pair_key not in matrix:
+                matrix[pair_key] = {
+                    "corroborates": 0,
+                    "contradicts": 0,
+                    "contextual_difference": 0,
+                    "extraction_failure": 0,
+                    "total": 0,
+                }
+            matrix[pair_key][r.relationship_type] = matrix[pair_key].get(r.relationship_type, 0) + 1
+            matrix[pair_key]["total"] += 1
+        return matrix
+
     def get_stats(self) -> KnowledgeLayerStats:
         rels = list(self.relationships.values())
         categories = self.get_category_distribution()
