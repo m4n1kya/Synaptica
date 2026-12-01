@@ -115,6 +115,14 @@ def test_knowledge_layer_stats():
     assert stats.total_facts == 42
     assert stats.corroborations == 6
     assert stats.avg_confidence == 0.91
+    assert stats.corroboration_rate == 0.5
+    assert stats.conflict_rate == 0.5
+    assert stats.facts_per_document == 14.0
+
+    empty_stats = KnowledgeLayerStats()
+    assert empty_stats.corroboration_rate == 0.0
+    assert empty_stats.conflict_rate == 0.0
+    assert empty_stats.facts_per_document == 0.0
 
 
 def test_fact_helper_methods():

@@ -274,3 +274,24 @@ class KnowledgeLayerStats(BaseModel):
     extraction_failures: int = 0
     categories: dict = {}
     avg_confidence: float = 0.0
+
+    @property
+    def corroboration_rate(self) -> float:
+        """Fraction of classified relationships that corroborate each other."""
+        if self.total_relationships <= 0:
+            return 0.0
+        return round(self.corroborations / self.total_relationships, 3)
+
+    @property
+    def conflict_rate(self) -> float:
+        """Fraction of classified relationships representing epistemic conflicts (contradictions or contextual differences)."""
+        if self.total_relationships <= 0:
+            return 0.0
+        return round((self.contradictions + self.contextual_differences) / self.total_relationships, 3)
+
+    @property
+    def facts_per_document(self) -> float:
+        """Average number of extracted facts per ingested document."""
+        if self.total_documents <= 0:
+            return 0.0
+        return round(self.total_facts / self.total_documents, 2)
