@@ -358,6 +358,50 @@ def test_facts_sorting_category():
         assert facts_cat[i]["category"].lower() <= facts_cat[i + 1]["category"].lower()
 
 
+def test_facts_conflicts_endpoint_demo_and_filtered():
+    """Verify /api/facts/conflicts returns contradictions and contextual differences with filtering."""
+    res_all = client.get("/api/facts/conflicts")
+    assert res_all.status_code == 200
+    data = res_all.json()
+    assert data["status"] == "ok"
+    assert data["total_conflicts"] == len(data["conflicts"])
+    assert data["total_conflicts"] > 0
+    for item in data["conflicts"]:
+        assert item["relationship"]["relationship_type"] in ("contradicts", "contextual_difference")
+        assert "fact_a" in item
+        assert "fact_b" in item
+
+    res_contra = client.get("/api/facts/conflicts?conflict_type=contradicts")
+    assert res_contra.status_code == 200
+    contra_data = res_contra.json()
+    assert contra_data["total_conflicts"] >= 1
+    for item in contra_data["conflicts"]:
+        assert item["relationship"]["relationship_type"] == "contradicts"
+
+
+def test_facts_conflicts_endpoint_authenticated():
+    """Verify /api/facts/conflicts filters user workspace conflicts properly."""
+    from models import Fact, Relationship
+    f1 = Fact(id="fa", statement="A", source_doc_id="d1")
+    f2 = Fact(id="fb", statement="B", source_doc_id="d2")
+    r1 = Relationship(id="r1", fact_a_id="fa", fact_b_id="fb", relationship_type="contradicts", confidence=0.9)
+    r2 = Relationship(id="r2", fact_a_id="fa", fact_b_id="fb", relationship_type="corroborates", confidence=0.95)
+
+    with patch("firebase_admin.auth.verify_id_token", return_value={"uid": "user_conflicts"}), \
+         patch("main.FirestoreStore") as MockStore:
+        mock_store = MockStore.return_value
+        mock_store.get_relationships.return_value = [r1, r2]
+        mock_store.get_all_facts.return_value = [f1, f2]
+
+        res = client.get("/api/facts/conflicts", headers={"Authorization": "Bearer conflict_tok"})
+        assert res.status_code == 200
+        payload = res.json()
+        assert payload["total_conflicts"] == 1
+        assert payload["conflicts"][0]["relationship"]["id"] == "r1"
+        assert payload["conflicts"][0]["fact_a"]["id"] == "fa"
+
+
+
 
 def test_relationships_filtered_by_type():
     """Verify /api/relationships filters by relationship_type."""

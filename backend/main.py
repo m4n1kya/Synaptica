@@ -269,21 +269,27 @@ async def get_document_relationships(doc_id: str, user_id: Optional[str] = Depen
     doc_fact_ids = {f.id for f in doc_facts}
     matching_rels = [r for r in all_rels if r.fact_a_id in doc_fact_ids or r.fact_b_id in doc_fact_ids]
 
-    enriched = []
-    for rel in matching_rels:
-        fact_a = all_facts.get(rel.fact_a_id)
-        fact_b = all_facts.get(rel.fact_b_id)
-        enriched.append({
-            "relationship": rel.model_dump(),
-            "fact_a": fact_a.model_dump() if fact_a else None,
-            "fact_b": fact_b.model_dump() if fact_b else None,
-        })
+    enriched = _enrich_relationships(matching_rels, all_facts)
 
     return {
         "doc_id": doc_id,
         "total_relationships": len(enriched),
         "relationships": enriched,
     }
+
+
+def _enrich_relationships(rels: List[Any], facts_by_id: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Attach source and target Fact payloads to each Relationship object."""
+    enriched = []
+    for rel in rels:
+        fact_a = facts_by_id.get(rel.fact_a_id)
+        fact_b = facts_by_id.get(rel.fact_b_id)
+        enriched.append({
+            "relationship": rel.model_dump(),
+            "fact_a": fact_a.model_dump() if fact_a else None,
+            "fact_b": fact_b.model_dump() if fact_b else None,
+        })
+    return enriched
 
 
 @app.delete("/api/documents/{doc_id}")
@@ -411,6 +417,29 @@ async def list_facts(
     return [f.model_dump() for f in facts]
 
 
+@app.get("/api/facts/conflicts")
+async def list_fact_conflicts(
+    conflict_type: Optional[str] = Query(None, description="Filter conflict type ('contradicts' or 'contextual_difference')"),
+    min_confidence: float = Query(0.0, ge=0.0, le=1.0, description="Minimum confidence score"),
+    user_id: Optional[str] = Depends(get_optional_user)
+) -> Dict[str, Any]:
+    """Retrieve all conflicting fact pairs (contradictions and contextual differences) with full context."""
+    from fact_linker import get_conflicting_relationships
+
+    store = FirestoreStore(user_id) if user_id else demo_store
+    rels = get_conflicting_relationships(store.get_relationships(min_confidence=min_confidence))
+    if conflict_type:
+        rels = [r for r in rels if r.relationship_type.lower() == conflict_type.lower()]
+
+    facts_by_id = demo_store.facts if not user_id else {f.id: f for f in store.get_all_facts()}
+    enriched = _enrich_relationships(rels, facts_by_id)
+    return {
+        "status": "ok",
+        "total_conflicts": len(enriched),
+        "conflicts": enriched,
+    }
+
+
 @app.get("/api/facts/{fact_id}")
 async def get_fact_detail(fact_id: str, user_id: Optional[str] = Depends(get_optional_user)) -> Dict[str, Any]:
     """Retrieve details for a specific fact including its cross-document relationships."""
@@ -499,16 +528,7 @@ async def list_relationships(
     if limit is not None:
         rels = rels[:limit]
 
-    enriched = []
-    for rel in rels:
-        fact_a = facts.get(rel.fact_a_id)
-        fact_b = facts.get(rel.fact_b_id)
-        enriched.append({
-            "relationship": rel.model_dump(),
-            "fact_a": fact_a.model_dump() if fact_a else None,
-            "fact_b": fact_b.model_dump() if fact_b else None,
-        })
-    return enriched
+    return _enrich_relationships(rels, facts)
 
 @app.get("/api/cases")
 async def get_cases(user_id: Optional[str] = Depends(get_optional_user)) -> List[Dict[str, Any]]:
