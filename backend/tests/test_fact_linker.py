@@ -14,6 +14,7 @@ from fact_linker import (
     filter_relationships_by_threshold,
     get_conflicting_relationships,
     group_relationships_by_type,
+    _should_compare_facts,
 )
 
 
@@ -391,6 +392,19 @@ def test_get_conflicting_relationships_and_grouping():
     assert len(grouped["contradicts"]) == 1
     assert len(grouped["contextual_difference"]) == 1
     assert grouped["corroborates"][0].id == "r1"
+
+
+def test_should_compare_facts_predicate():
+    """Verify _should_compare_facts checks doc distinction, category match, and numeric metric overlap."""
+    f1 = Fact(id="f1", statement="S1", value="7.5", unit="%", category="GDP Growth", source_doc_id="doc_1")
+    f2 = Fact(id="f2", statement="S2", value="7.5", unit="%", category="Forecast", source_doc_id="doc_2")
+    f3 = Fact(id="f3", statement="S3", value="4.2", unit="%", category="Inflation", source_doc_id="doc_2")
+    f4_same_doc = Fact(id="f4", statement="S4", value="7.5", unit="%", category="GDP Growth", source_doc_id="doc_1")
+
+    assert _should_compare_facts(f1, f2) is True
+    assert _should_compare_facts(f1, f3) is False
+    assert _should_compare_facts(f1, f4_same_doc) is False
+
 
 
 

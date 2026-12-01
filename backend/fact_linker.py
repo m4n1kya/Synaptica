@@ -79,23 +79,26 @@ def group_relationships_by_type(
 
 
 
+def _should_compare_facts(fact_a: Fact, fact_b: Fact) -> bool:
+    """Return True if two cross-document facts share a category or matching metric value/unit."""
+    if fact_a.source_doc_id == fact_b.source_doc_id:
+        return False
+    if fact_a.category == fact_b.category:
+        return True
+    return bool(
+        fact_a.value and fact_b.value and
+        fact_a.value == fact_b.value and
+        fact_a.unit == fact_b.unit
+    )
+
+
 def find_candidate_pairs(facts: List[Fact]) -> List[Tuple[Fact, Fact]]:
     """Find fact pairs that are likely related based on category and value matching."""
     pairs = []
     for i, fact_a in enumerate(facts):
-        for j, fact_b in enumerate(facts):
-            if j <= i:
-                continue
-            # Only compare facts from different documents
-            if fact_a.source_doc_id == fact_b.source_doc_id:
-                continue
-            # Check if categories match or overlap
-            if fact_a.category == fact_b.category:
-                pairs.append((fact_a, fact_b))
-            # Check for value overlap (same numeric value)
-            elif (fact_a.value and fact_b.value and 
-                  fact_a.value == fact_b.value and 
-                  fact_a.unit == fact_b.unit):
+        for j in range(i + 1, len(facts)):
+            fact_b = facts[j]
+            if _should_compare_facts(fact_a, fact_b):
                 pairs.append((fact_a, fact_b))
     return pairs
 
@@ -164,33 +167,44 @@ async def classify_relationship(
         return None
 
 
-async def link_all_facts(
-    facts: List[Fact],
-    api_key: Optional[str] = None
+async def _classify_pairs_concurrently(
+    pairs: List[Tuple[Fact, Fact]],
+    api_key: Optional[str] = None,
+    max_concurrency: int = 10,
+    log_prefix: str = "pair",
 ) -> List[Relationship]:
-    """Find and classify all cross-document fact relationships concurrently."""
+    """Classify candidate fact pairs concurrently using a bounded semaphore."""
     import asyncio
-    pairs = find_candidate_pairs(facts)
-    logger.info(f"Found {len(pairs)} candidate pairs for comparison...")
-    
-    semaphore = asyncio.Semaphore(10)
-    
-    async def process_pair_with_semaphore(i: int, fact_a: Fact, fact_b: Fact):
-        logger.info(f"Analyzing pair {i+1}/{len(pairs)}...")
+    if not pairs:
+        return []
+
+    semaphore = asyncio.Semaphore(max_concurrency)
+
+    async def process_pair(index: int, fact_a: Fact, fact_b: Fact):
+        logger.info(f"Analyzing {log_prefix} {index + 1}/{len(pairs)}...")
         async with semaphore:
             return await classify_relationship(fact_a, fact_b, api_key)
-            
-    tasks = [process_pair_with_semaphore(i, fact_a, fact_b) for i, (fact_a, fact_b) in enumerate(pairs)]
+
+    tasks = [process_pair(i, fact_a, fact_b) for i, (fact_a, fact_b) in enumerate(pairs)]
     results = await asyncio.gather(*tasks, return_exceptions=True)
-    
+
     relationships = []
     for rel in results:
         if isinstance(rel, Relationship):
             relationships.append(rel)
         elif isinstance(rel, Exception):
             logger.warning(f"Error linking pair: {rel}")
-            
     return relationships
+
+
+async def link_all_facts(
+    facts: List[Fact],
+    api_key: Optional[str] = None
+) -> List[Relationship]:
+    """Find and classify all cross-document fact relationships concurrently."""
+    pairs = find_candidate_pairs(facts)
+    logger.info(f"Found {len(pairs)} candidate pairs for comparison...")
+    return await _classify_pairs_concurrently(pairs, api_key=api_key, log_prefix="pair")
 
 
 def find_candidate_pairs_incremental(new_facts: List[Fact], existing_facts: List[Fact]) -> List[Tuple[Fact, Fact]]:
@@ -199,20 +213,10 @@ def find_candidate_pairs_incremental(new_facts: List[Fact], existing_facts: List
     seen = set()
     for fact_a in new_facts:
         for fact_b in existing_facts:
-            # Only compare facts from different documents
-            if fact_a.source_doc_id == fact_b.source_doc_id:
+            if not _should_compare_facts(fact_a, fact_b):
                 continue
             pair_key = get_canonical_pair_key(fact_a, fact_b)
-            if pair_key in seen:
-                continue
-            # Check if categories match or overlap
-            if fact_a.category == fact_b.category:
-                pairs.append((fact_a, fact_b))
-                seen.add(pair_key)
-            # Check for value overlap (same numeric value)
-            elif (fact_a.value and fact_b.value and 
-                  fact_a.value == fact_b.value and 
-                  fact_a.unit == fact_b.unit):
+            if pair_key not in seen:
                 pairs.append((fact_a, fact_b))
                 seen.add(pair_key)
     return pairs
@@ -224,25 +228,6 @@ async def link_incremental(
     api_key: Optional[str] = None
 ) -> List[Relationship]:
     """Find and classify relationships only for newly added facts concurrently."""
-    import asyncio
     pairs = find_candidate_pairs_incremental(new_facts, existing_facts)
     logger.info(f"Found {len(pairs)} candidate pairs for incremental linking...")
-    
-    semaphore = asyncio.Semaphore(10)
-    
-    async def process_pair_with_semaphore(i: int, fact_a: Fact, fact_b: Fact):
-        logger.info(f"Analyzing incremental pair {i+1}/{len(pairs)}...")
-        async with semaphore:
-            return await classify_relationship(fact_a, fact_b, api_key)
-            
-    tasks = [process_pair_with_semaphore(i, fact_a, fact_b) for i, (fact_a, fact_b) in enumerate(pairs)]
-    results = await asyncio.gather(*tasks, return_exceptions=True)
-    
-    relationships = []
-    for rel in results:
-        if isinstance(rel, Relationship):
-            relationships.append(rel)
-        elif isinstance(rel, Exception):
-            logger.warning(f"Error linking pair: {rel}")
-            
-    return relationships
+    return await _classify_pairs_concurrently(pairs, api_key=api_key, log_prefix="incremental pair")
