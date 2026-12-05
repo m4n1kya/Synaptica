@@ -8,6 +8,9 @@ from unittest.mock import MagicMock, AsyncMock, patch
 from fact_extractor import (
     _parse_json,
     _safe_response_text,
+    _is_rate_limit_error,
+    _build_fact_from_raw,
+    EXTRACTION_CATEGORIES,
     extract_all_facts,
     extract_facts_from_chunk,
     deduplicate_facts,
@@ -357,6 +360,40 @@ def test_extract_facts_from_chunk_empty_safe_text():
         facts = asyncio.run(extract_facts_from_chunk(chunk, "doc1", "doc1.pdf", api_key="dummy_key"))
 
     assert facts == []
+
+
+def test_is_rate_limit_error_and_build_fact_from_raw():
+    """Verify _is_rate_limit_error detection, _build_fact_from_raw normalization, and EXTRACTION_CATEGORIES."""
+    assert "Inflation" in EXTRACTION_CATEGORIES
+    assert "General" in EXTRACTION_CATEGORIES
+
+    assert _is_rate_limit_error(Exception("429 RESOURCE_EXHAUSTED")) is True
+    assert _is_rate_limit_error(Exception("503 UNAVAILABLE")) is True
+    assert _is_rate_limit_error(Exception("Quota exceeded for project")) is True
+    assert _is_rate_limit_error(ValueError("Invalid payload schema")) is False
+
+    assert _build_fact_from_raw({}, "d1", "doc.pdf", [1]) is None
+    assert _build_fact_from_raw("not a dict", "d1", "doc.pdf", [1]) is None
+
+    fact = _build_fact_from_raw(
+        {
+            "statement": "GDP grew by 7.2%",
+            "value": 7.2,
+            "unit": "%",
+            "category": "GDP Growth",
+            "confidence": 0.91,
+            "evidence_text": "Growth stood at 7.2%",
+            "context": "invalid_context_type",
+        },
+        doc_id="doc_x",
+        doc_name="Survey.pdf",
+        fallback_pages=[3, 4],
+    )
+    assert fact is not None
+    assert fact.value == "7.2"
+    assert fact.page_numbers == [3, 4]
+    assert fact.context.time_period == ""
+
 
 
 

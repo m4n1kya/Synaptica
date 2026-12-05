@@ -13,13 +13,20 @@ from models import Fact, Context
 logger = logging.getLogger("synaptica.fact_extractor")
 
 
+EXTRACTION_CATEGORIES = [
+    "Revenue", "Profitability", "Operations", "Workforce", "Management",
+    "Corporate Information", "Corporate History", "Capital Markets", "Market Position",
+    "Balance Sheet", "GDP Growth", "Inflation", "Fiscal Policy", "External Sector",
+    "Trade", "Employment", "Financial Sector", "Network Infrastructure", "General",
+]
+
 EXTRACTION_PROMPT = """You are a data extraction assistant. Extract factual information from the following document text.
 
 For each fact found, output a JSON object with these fields:
 - statement: the factual claim as a clear sentence
 - value: numeric value as string, or null
 - unit: unit of measurement, or null
-- category: one of [Revenue, Profitability, Operations, Workforce, Management, Corporate Information, Corporate History, Capital Markets, Market Position, Balance Sheet, GDP Growth, Inflation, Fiscal Policy, External Sector, Trade, Employment, Financial Sector, Network Infrastructure, General]
+- category: one of [""" + ", ".join(EXTRACTION_CATEGORIES) + """]
 - confidence: number from 0.0 to 1.0
 - evidence_text: exact quote from the text
 - page_numbers: array of integers
@@ -76,6 +83,49 @@ def _safe_response_text(response) -> Optional[str]:
     except Exception as e:
         logger.warning(f"Could not extract response text: {e}")
         return None
+
+
+def _is_rate_limit_error(exc: Exception) -> bool:
+    """Return True if an exception indicates transient rate limiting or service overload."""
+    err_str = str(exc)
+    return (
+        "503" in err_str
+        or "UNAVAILABLE" in err_str
+        or "429" in err_str
+        or "RESOURCE_EXHAUSTED" in err_str
+        or "quota" in err_str.lower()
+    )
+
+
+def _build_fact_from_raw(
+    raw: dict,
+    doc_id: str,
+    doc_name: str,
+    fallback_pages: List[int],
+) -> Optional[Fact]:
+    """Convert a parsed LLM fact dictionary into a validated Fact model, or None if invalid."""
+    if not isinstance(raw, dict) or not raw.get("statement"):
+        return None
+    ctx = raw.get("context") or {}
+    if not isinstance(ctx, dict):
+        ctx = {}
+    return Fact(
+        id=f"f-{uuid.uuid4().hex[:8]}",
+        statement=raw["statement"],
+        value=str(raw["value"]) if raw.get("value") is not None else None,
+        unit=raw.get("unit") or "",
+        category=raw.get("category") or "General",
+        confidence=float(raw.get("confidence", 0.8)),
+        source_doc_id=doc_id,
+        source_doc_name=doc_name,
+        page_numbers=raw.get("page_numbers") or fallback_pages,
+        evidence_text=raw.get("evidence_text") or "",
+        context=Context(
+            time_period=ctx.get("time_period", ""),
+            scope=ctx.get("scope", ""),
+            methodology=ctx.get("methodology", ""),
+        ),
+    )
 
 
 async def extract_facts_from_chunk(
@@ -137,38 +187,16 @@ async def extract_facts_from_chunk(
 
             facts = []
             for raw in raw_facts:
-                if not raw.get("statement"):
-                    continue
-                ctx = raw.get("context") or {}
-                if not isinstance(ctx, dict):
-                    ctx = {}
-                facts.append(Fact(
-                    id=f"f-{uuid.uuid4().hex[:8]}",
-                    statement=raw["statement"],
-                    value=str(raw["value"]) if raw.get("value") is not None else None,
-                    unit=raw.get("unit") or "",
-                    category=raw.get("category") or "General",
-                    confidence=float(raw.get("confidence", 0.8)),
-                    source_doc_id=doc_id,
-                    source_doc_name=doc_name,
-                    page_numbers=raw.get("page_numbers") or chunk["page_numbers"],
-                    evidence_text=raw.get("evidence_text") or "",
-                    context=Context(
-                        time_period=ctx.get("time_period", ""),
-                        scope=ctx.get("scope", ""),
-                        methodology=ctx.get("methodology", ""),
-                    )
-                ))
+                fact = _build_fact_from_raw(raw, doc_id, doc_name, chunk["page_numbers"])
+                if fact:
+                    facts.append(fact)
             return facts
 
         except json.JSONDecodeError as e:
             logger.warning(f"JSON parse error: {e}. Raw: {repr(raw_text[:300])}")
             return []
         except Exception as e:
-            err_str = str(e)
-            if ("503" in err_str or "UNAVAILABLE" in err_str or
-                "429" in err_str or "RESOURCE_EXHAUSTED" in err_str or
-                "quota" in err_str.lower()):
+            if _is_rate_limit_error(e):
                 wait = (2 ** attempt) * 10  # 10s, 20s, 40s
                 logger.warning(f"Rate limit/overload (attempt {attempt+1}/3), retrying in {wait}s...")
                 await asyncio.sleep(wait)
