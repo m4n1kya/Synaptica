@@ -286,5 +286,29 @@ def test_firestore_store_document_pair_relationship_counts(mock_get_db):
     assert matrix["d1__d2"]["corroborates"] == 1
 
 
+@patch("firestore_store.get_db")
+def test_firestore_store_search_and_top_facts(mock_get_db):
+    """Verify FirestoreStore.search_facts and get_top_facts ordering."""
+    mock_db = MagicMock()
+    mock_get_db.return_value = mock_db
+
+    from firestore_store import FirestoreStore
+    from models import Fact
+    store = FirestoreStore("user_search_test")
+
+    f1 = Fact(id="f1", statement="Operating margin expanded", category="Profitability", confidence=0.78)
+    f2 = Fact(id="f2", statement="Revenue hit record", evidence_text="margin improved significantly", category="Revenue", confidence=0.93)
+
+    with patch.object(store, "get_all_facts", return_value=[f1, f2]):
+        matches = store.search_facts("margin")
+        top_one = store.get_top_facts(limit=1)
+
+    assert len(matches) == 2
+    assert [f.id for f in top_one] == ["f2"]
+    assert store.search_facts("   ") == []
+    assert store.get_top_facts(limit=0) == []
+
+
+
 
 

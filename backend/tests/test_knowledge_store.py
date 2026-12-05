@@ -294,5 +294,25 @@ def test_knowledge_store_document_pair_relationship_counts():
     assert matrix["doc_a__doc_b"]["total"] == 2
 
 
+def test_knowledge_store_search_and_top_facts():
+    """Verify search_facts matches across fields and get_top_facts returns descending confidence order."""
+    store = KnowledgeStore(load_demo=False)
+    f1 = Fact(id="f1", statement="Headline CPI eased to 4.8%", category="Inflation", confidence=0.82)
+    f2 = Fact(id="f2", statement="GDP rose strongly", evidence_text="CPI remained benign", category="GDP Growth", confidence=0.96)
+    f3 = Fact(id="f3", statement="Exports expanded", category="Trade", confidence=0.71)
+    store.add_fact(f1)
+    store.add_fact(f2)
+    store.add_fact(f3)
+
+    cpi_matches = store.search_facts("cpi")
+    assert {f.id for f in cpi_matches} == {"f1", "f2"}
+    assert store.search_facts("") == []
+
+    top2 = store.get_top_facts(limit=2)
+    assert [f.id for f in top2] == ["f2", "f1"]
+    assert store.get_top_facts(limit=0) == []
+
+
+
 
 

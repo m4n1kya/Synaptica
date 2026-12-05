@@ -102,6 +102,24 @@ class KnowledgeStore:
             facts = [f for f in facts if f.confidence >= min_confidence]
         return facts
 
+    def search_facts(self, query: str) -> List[Fact]:
+        """Case-insensitive search across fact statements, evidence text, and categories."""
+        if not query or not query.strip():
+            return []
+        q_lower = query.strip().lower()
+        return [
+            f for f in self.facts.values()
+            if q_lower in f.statement.lower()
+            or q_lower in f.evidence_text.lower()
+            or q_lower in f.category.lower()
+        ]
+
+    def get_top_facts(self, limit: int = 10) -> List[Fact]:
+        """Return highest-confidence facts ordered descending."""
+        if limit <= 0:
+            return []
+        return sorted(self.facts.values(), key=lambda f: f.confidence, reverse=True)[:limit]
+
     def get_all_relationships(self, rel_type: Optional[str] = None) -> List[Relationship]:
         rels = list(self.relationships.values())
         if rel_type:

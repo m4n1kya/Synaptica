@@ -102,6 +102,24 @@ class FirestoreStore:
             facts.append(Fact(**f.to_dict()))
         return facts
 
+    def search_facts(self, query_text: str) -> List[Fact]:
+        """Case-insensitive search across user fact statements, evidence text, and categories."""
+        if not query_text or not query_text.strip():
+            return []
+        q_lower = query_text.strip().lower()
+        return [
+            f for f in self.get_all_facts()
+            if q_lower in f.statement.lower()
+            or q_lower in f.evidence_text.lower()
+            or q_lower in f.category.lower()
+        ]
+
+    def get_top_facts(self, limit: int = 10) -> List[Fact]:
+        """Return highest-confidence facts for the authenticated user ordered descending."""
+        if limit <= 0:
+            return []
+        return sorted(self.get_all_facts(), key=lambda f: f.confidence, reverse=True)[:limit]
+
     def get_relationships(self, min_confidence: float = 0.0) -> List[Relationship]:
         query = self.user_ref.collection('relationships')
         if min_confidence > 0:
