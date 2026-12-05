@@ -54,6 +54,23 @@ class DocumentContent:
         """Average word density per page."""
         return round(self.total_words / self.total_pages, 1) if self.total_pages > 0 else 0.0
 
+    @property
+    def pages_with_tables(self) -> List[int]:
+        """Return 1-indexed page numbers detected as containing structured tables."""
+        return [p.page_number for p in self.pages if p.has_tables]
+
+    @property
+    def pages_with_images(self) -> List[int]:
+        """Return 1-indexed page numbers detected as containing embedded images."""
+        return [p.page_number for p in self.pages if p.has_images]
+
+    def search_pages(self, query: str) -> List[int]:
+        """Return 1-indexed page numbers containing the case-insensitive search query."""
+        if not query or not query.strip():
+            return []
+        q_lower = query.strip().lower()
+        return [p.page_number for p in self.pages if q_lower in p.text.lower()]
+
 
 def format_pdf_date(date_str: str) -> str:
     """Format PDF date string like 'D:20240115120000Z' into standard 'YYYY-MM-DD'."""

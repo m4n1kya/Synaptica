@@ -253,5 +253,21 @@ def test_document_content_reading_time_and_page_density():
     assert empty_doc.estimated_reading_time_minutes == 0.0
 
 
+def test_document_content_locators_and_search():
+    """Verify DocumentContent pages_with_tables, pages_with_images, and search_pages."""
+    p1 = PageContent(page_number=1, text="Executive Summary: Real GDP rose 7%", has_tables=False, has_images=True)
+    p2 = PageContent(page_number=2, text="Table 1: Fiscal deficit metrics", has_tables=True, has_images=False)
+    p3 = PageContent(page_number=3, text="GDP growth outlook remains robust", has_tables=True, has_images=True)
+    doc = DocumentContent(filename="macro.pdf", total_pages=3, pages=[p1, p2, p3])
+
+    assert doc.pages_with_tables == [2, 3]
+    assert doc.pages_with_images == [1, 3]
+    assert doc.search_pages("gdp") == [1, 3]
+    assert doc.search_pages("  FISCAL ") == [2]
+    assert doc.search_pages("") == []
+    assert doc.search_pages("nonexistent_term") == []
+
+
+
 
 
