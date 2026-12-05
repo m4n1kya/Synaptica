@@ -401,6 +401,52 @@ def test_facts_conflicts_endpoint_authenticated():
         assert payload["conflicts"][0]["fact_a"]["id"] == "fa"
 
 
+def test_facts_summary_endpoint_demo():
+    """Verify /api/facts/summary computes numeric, range, confidence, and word telemetry."""
+    res = client.get("/api/facts/summary")
+    assert res.status_code == 200
+    data = res.json()
+    assert data["status"] == "ok"
+    assert data["total_facts"] > 0
+    assert data["numeric_facts"] + data["qualitative_facts"] == data["total_facts"]
+    assert 0.0 <= data["avg_confidence"] <= 1.0
+    assert data["avg_word_count"] > 0
+    assert isinstance(data["categories"], dict)
+
+
+def test_facts_summary_endpoint_authenticated():
+    """Verify /api/facts/summary handles empty and populated authenticated workspaces."""
+    from models import Fact
+    f1 = Fact(id="f1", statement="Real GDP rose 8.2%", value="8.2", confidence=0.9, category="GDP Growth")
+    f2 = Fact(id="f2", statement="Policy range 6.0 to 6.5%", value="6.0 - 6.5", confidence=0.8, category="Monetary Policy")
+
+    with patch("firebase_admin.auth.verify_id_token", return_value={"uid": "user_fact_summary"}), \
+         patch("main.FirestoreStore") as MockStore:
+        mock_store = MockStore.return_value
+        mock_store.get_all_facts.return_value = [f1, f2]
+        mock_store.get_category_distribution.return_value = {"GDP Growth": 1, "Monetary Policy": 1}
+
+        res = client.get("/api/facts/summary", headers={"Authorization": "Bearer summary_tok"})
+        assert res.status_code == 200
+        data = res.json()
+        assert data["total_facts"] == 2
+        assert data["numeric_facts"] == 1
+        assert data["qualitative_facts"] == 1
+        assert data["range_facts"] == 1
+        assert data["avg_confidence"] == 0.85
+
+        # Empty workspace edge case
+        mock_store.get_all_facts.return_value = []
+        mock_store.get_category_distribution.return_value = {}
+        res_empty = client.get("/api/facts/summary", headers={"Authorization": "Bearer summary_tok"})
+        assert res_empty.status_code == 200
+        empty_data = res_empty.json()
+        assert empty_data["total_facts"] == 0
+        assert empty_data["avg_confidence"] == 0.0
+        assert empty_data["avg_word_count"] == 0.0
+
+
+
 
 
 def test_relationships_filtered_by_type():

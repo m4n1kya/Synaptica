@@ -440,6 +440,29 @@ async def list_fact_conflicts(
     }
 
 
+@app.get("/api/facts/summary")
+async def get_facts_summary(user_id: Optional[str] = Depends(get_optional_user)) -> Dict[str, Any]:
+    """Retrieve aggregate analytical telemetry for extracted facts."""
+    store = FirestoreStore(user_id) if user_id else demo_store
+    facts = store.get_all_facts()
+    total = len(facts)
+    numeric_count = sum(1 for f in facts if f.is_numeric())
+    range_count = sum(1 for f in facts if f.has_numeric_range())
+    avg_conf = round(sum(f.confidence for f in facts) / total, 3) if total > 0 else 0.0
+    avg_words = round(sum(f.word_count for f in facts) / total, 1) if total > 0 else 0.0
+
+    return {
+        "status": "ok",
+        "total_facts": total,
+        "numeric_facts": numeric_count,
+        "qualitative_facts": total - numeric_count,
+        "range_facts": range_count,
+        "avg_confidence": avg_conf,
+        "avg_word_count": avg_words,
+        "categories": store.get_category_distribution(),
+    }
+
+
 @app.get("/api/facts/{fact_id}")
 async def get_fact_detail(fact_id: str, user_id: Optional[str] = Depends(get_optional_user)) -> Dict[str, Any]:
     """Retrieve details for a specific fact including its cross-document relationships."""
