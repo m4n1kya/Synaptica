@@ -132,6 +132,16 @@ class KnowledgeStore:
             rels = [r for r in rels if r.confidence >= min_confidence]
         return rels
 
+    def get_relationships_for_document(self, doc_id: str) -> List[Relationship]:
+        """Return all relationships where at least one linked fact belongs to doc_id."""
+        doc_fact_ids = {f.id for f in self.facts.values() if f.source_doc_id == doc_id}
+        if not doc_fact_ids:
+            return []
+        return [
+            r for r in self.relationships.values()
+            if r.fact_a_id in doc_fact_ids or r.fact_b_id in doc_fact_ids
+        ]
+
     def get_fact_with_relationships(self, fact_id: str) -> Optional[dict]:
         fact = self.facts.get(fact_id)
         if not fact:

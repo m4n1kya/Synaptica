@@ -129,6 +129,16 @@ class FirestoreStore:
         for r in query.stream():
             rels.append(Relationship(**r.to_dict()))
         return rels
+
+    def get_relationships_for_document(self, doc_id: str) -> List[Relationship]:
+        """Return all relationships referencing facts extracted from doc_id."""
+        doc_fact_ids = {f.id for f in self.get_all_facts(doc_id=doc_id)}
+        if not doc_fact_ids:
+            return []
+        return [
+            r for r in self.get_relationships()
+            if r.fact_a_id in doc_fact_ids or r.fact_b_id in doc_fact_ids
+        ]
         
     def get_cases(self) -> List[CaseStudy]:
         # Return empty list as cases are not currently generated per user

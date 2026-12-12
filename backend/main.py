@@ -267,19 +267,14 @@ async def get_document_relationships(doc_id: str, user_id: Optional[str] = Depen
         doc_ref = store.user_ref.collection('documents').document(doc_id).get()
         if not doc_ref.exists:
             raise HTTPException(status_code=404, detail="Document not found")
-        doc_facts = store.get_all_facts(doc_id=doc_id)
-        all_rels = store.get_relationships()
+        matching_rels = store.get_relationships_for_document(doc_id)
         all_facts = {f.id: f for f in store.get_all_facts()}
     else:
         doc = demo_store.documents.get(doc_id)
         if not doc:
             raise HTTPException(status_code=404, detail="Document not found")
-        doc_facts = demo_store.get_all_facts(doc_id=doc_id)
-        all_rels = demo_store.get_relationships()
+        matching_rels = demo_store.get_relationships_for_document(doc_id)
         all_facts = demo_store.facts
-
-    doc_fact_ids = {f.id for f in doc_facts}
-    matching_rels = [r for r in all_rels if r.fact_a_id in doc_fact_ids or r.fact_b_id in doc_fact_ids]
 
     enriched = _enrich_relationships(matching_rels, all_facts)
 

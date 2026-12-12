@@ -309,6 +309,31 @@ def test_firestore_store_search_and_top_facts(mock_get_db):
     assert store.get_top_facts(limit=0) == []
 
 
+@patch("firestore_store.get_db")
+def test_firestore_store_get_relationships_for_document(mock_get_db):
+    """Verify FirestoreStore.get_relationships_for_document isolates relationships touching doc_id."""
+    mock_db = MagicMock()
+    mock_get_db.return_value = mock_db
+
+    from firestore_store import FirestoreStore
+    from models import Fact, Relationship
+    store = FirestoreStore("user_doc_rels")
+
+    f1 = Fact(id="f1", statement="S1", source_doc_id="doc_x")
+    r_match = Relationship(id="r1", fact_a_id="f1", fact_b_id="f2", relationship_type="corroborates")
+    r_other = Relationship(id="r2", fact_a_id="f3", fact_b_id="f4", relationship_type="contradicts")
+
+    with patch.object(store, "get_all_facts", return_value=[f1]), \
+         patch.object(store, "get_relationships", return_value=[r_match, r_other]):
+        rels = store.get_relationships_for_document("doc_x")
+
+    assert [r.id for r in rels] == ["r1"]
+
+    with patch.object(store, "get_all_facts", return_value=[]):
+        assert store.get_relationships_for_document("doc_missing") == []
+
+
+
 
 
 

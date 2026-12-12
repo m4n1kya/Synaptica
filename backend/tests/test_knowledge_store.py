@@ -313,6 +313,28 @@ def test_knowledge_store_search_and_top_facts():
     assert store.get_top_facts(limit=0) == []
 
 
+def test_knowledge_store_get_relationships_for_document():
+    """Verify get_relationships_for_document filters edges touching a target document."""
+    store = KnowledgeStore(load_demo=False)
+    store.add_fact(Fact(id="f1", statement="A1", source_doc_id="doc_1"))
+    store.add_fact(Fact(id="f2", statement="B1", source_doc_id="doc_2"))
+    store.add_fact(Fact(id="f3", statement="C1", source_doc_id="doc_3"))
+
+    r12 = Relationship(id="r12", fact_a_id="f1", fact_b_id="f2", relationship_type="corroborates")
+    r23 = Relationship(id="r23", fact_a_id="f2", fact_b_id="f3", relationship_type="contradicts")
+    store.add_relationship(r12)
+    store.add_relationship(r23)
+
+    doc1_rels = store.get_relationships_for_document("doc_1")
+    assert [r.id for r in doc1_rels] == ["r12"]
+
+    doc2_rels = store.get_relationships_for_document("doc_2")
+    assert {r.id for r in doc2_rels} == {"r12", "r23"}
+
+    assert store.get_relationships_for_document("doc_missing") == []
+
+
+
 
 
 
