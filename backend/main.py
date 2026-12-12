@@ -510,6 +510,26 @@ async def list_categories(user_id: Optional[str] = Depends(get_optional_user)) -
 
 # -- Relationships ----------------------------------------------------------
 
+@app.get("/api/relationships/stats")
+async def get_relationships_stats(user_id: Optional[str] = Depends(get_optional_user)) -> Dict[str, Any]:
+    """Retrieve aggregate statistics and type breakdown across cross-document relationships."""
+    store = FirestoreStore(user_id) if user_id else demo_store
+    rels = store.get_relationships()
+    counts = store.get_relationship_type_counts()
+    total = len(rels)
+    avg_conf = round(sum(r.confidence for r in rels) / total, 3) if total > 0 else 0.0
+    conflict_count = counts.get("contradicts", 0) + counts.get("contextual_difference", 0)
+    conflict_ratio = round(conflict_count / total, 3) if total > 0 else 0.0
+
+    return {
+        "status": "ok",
+        "total_relationships": total,
+        "avg_confidence": avg_conf,
+        "conflict_ratio": conflict_ratio,
+        "breakdown": counts,
+    }
+
+
 @app.get("/api/relationships")
 async def list_relationships(
     relationship_type: Optional[str] = Query(None, description="Filter by relationship type (corroborates, contradicts, contextual_difference)"),

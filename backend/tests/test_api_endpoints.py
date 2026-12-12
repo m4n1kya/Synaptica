@@ -459,6 +459,56 @@ def test_relationships_filtered_by_type():
         assert item["relationship"]["relationship_type"] == "corroborates"
 
 
+def test_relationships_stats_endpoint_demo():
+    """Verify /api/relationships/stats returns breakdown and ratios in demo mode."""
+    res = client.get("/api/relationships/stats")
+    assert res.status_code == 200
+    data = res.json()
+    assert data["status"] == "ok"
+    assert data["total_relationships"] > 0
+    assert 0.0 <= data["avg_confidence"] <= 1.0
+    assert 0.0 <= data["conflict_ratio"] <= 1.0
+    assert "corroborates" in data["breakdown"]
+    assert "contradicts" in data["breakdown"]
+
+
+def test_relationships_stats_endpoint_authenticated():
+    """Verify /api/relationships/stats handles empty and populated authenticated stores."""
+    from models import Relationship
+    r1 = Relationship(id="r1", fact_a_id="a", fact_b_id="b", relationship_type="corroborates", confidence=0.9)
+    r2 = Relationship(id="r2", fact_a_id="a", fact_b_id="c", relationship_type="contradicts", confidence=0.7)
+
+    with patch("firebase_admin.auth.verify_id_token", return_value={"uid": "user_rel_stats"}), \
+         patch("main.FirestoreStore") as MockStore:
+        mock_store = MockStore.return_value
+        mock_store.get_relationships.return_value = [r1, r2]
+        mock_store.get_relationship_type_counts.return_value = {
+            "corroborates": 1,
+            "contradicts": 1,
+            "contextual_difference": 0,
+            "extraction_failure": 0,
+        }
+
+        res = client.get("/api/relationships/stats", headers={"Authorization": "Bearer rel_tok"})
+        assert res.status_code == 200
+        data = res.json()
+        assert data["total_relationships"] == 2
+        assert data["avg_confidence"] == 0.8
+        assert data["conflict_ratio"] == 0.5
+
+        mock_store.get_relationships.return_value = []
+        mock_store.get_relationship_type_counts.return_value = {
+            "corroborates": 0,
+            "contradicts": 0,
+            "contextual_difference": 0,
+            "extraction_failure": 0,
+        }
+        res_empty = client.get("/api/relationships/stats", headers={"Authorization": "Bearer rel_tok"})
+        assert res_empty.status_code == 200
+        assert res_empty.json()["total_relationships"] == 0
+        assert res_empty.json()["conflict_ratio"] == 0.0
+
+
 def test_relationships_search_and_ordering():
     """Verify /api/relationships search query and sorting by confidence."""
     res_desc = client.get("/api/relationships?sort_by=confidence&order=desc")
