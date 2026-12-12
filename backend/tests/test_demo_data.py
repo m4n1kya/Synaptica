@@ -82,3 +82,31 @@ def test_demo_case_studies():
         assert len(case.facts) >= 1, f"Case study must contain facts: {case.id}"
         assert case.evidence_analysis, f"Evidence analysis missing for {case.id}"
         assert case.system_reasoning, f"System reasoning missing for {case.id}"
+
+
+def test_demo_datasets_cross_document_coverage_and_store_sync():
+    """Verify both benchmark datasets have facts, cross-doc links, and matching store counts."""
+    from knowledge_store import KnowledgeStore
+    store = KnowledgeStore(load_demo=True)
+
+    # Every document fact_count should match actual stored facts for that doc_id
+    for doc_id, doc in store.documents.items():
+        actual_facts = store.get_all_facts(doc_id=doc_id)
+        assert doc.fact_count == len(actual_facts)
+        assert doc.fact_count > 0
+
+    # Both benchmark datasets should be represented with cross-document relationships
+    rel_types = {r.relationship_type for r in store.relationships.values()}
+    assert "corroborates" in rel_types
+    assert "contradicts" in rel_types
+    assert "contextual_difference" in rel_types
+
+    pair_matrix = store.get_document_pair_relationship_counts()
+    assert len(pair_matrix) >= 2
+
+    stats = store.get_stats()
+    assert stats.total_documents == len(store.documents)
+    assert stats.total_facts == len(store.facts)
+    assert stats.total_relationships == len(store.relationships)
+    assert stats.corroborations + stats.contradictions + stats.contextual_differences + stats.extraction_failures == stats.total_relationships
+
