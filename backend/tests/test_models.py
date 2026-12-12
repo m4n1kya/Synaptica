@@ -370,6 +370,44 @@ def test_fact_recency_and_range_helpers():
     assert export["has_numeric_range"] is True
 
 
+def test_relationship_reconciled_and_case_study_export():
+    """Verify Relationship.is_reconciled and CaseStudy.involved_doc_ids / to_export_dict."""
+    rel_unreconciled = Relationship(
+        id="r_u",
+        fact_a_id="f1",
+        fact_b_id="f2",
+        relationship_type="contradicts",
+        reconciliation="   ",
+    )
+    rel_reconciled = Relationship(
+        id="r_r",
+        fact_a_id="f1",
+        fact_b_id="f2",
+        relationship_type="contextual_difference",
+        reconciliation="Different fiscal periods account for variance.",
+    )
+    assert rel_unreconciled.is_reconciled is False
+    assert rel_reconciled.is_reconciled is True
+    assert rel_reconciled.to_export_dict()["is_reconciled"] is True
+
+    f1 = Fact(id="f1", statement="Claim 1", source_doc_id="doc_b")
+    f2 = Fact(id="f2", statement="Claim 2", source_doc_id="doc_a")
+    case = CaseStudy(
+        id="case_x",
+        title="Fiscal Methodology Comparison",
+        case_type="contextual",
+        facts=[f1, f2],
+        relationships=[rel_reconciled],
+    )
+    assert case.involved_doc_ids == ["doc_a", "doc_b"]
+    exported = case.to_export_dict()
+    assert exported["summary_brief"] == "[CONTEXTUAL] Fiscal Methodology Comparison"
+    assert exported["fact_count"] == 2
+    assert exported["relationship_count"] == 1
+    assert exported["involved_doc_ids"] == ["doc_a", "doc_b"]
+
+
+
 
 
 

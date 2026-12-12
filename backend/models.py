@@ -203,6 +203,11 @@ class Relationship(BaseModel):
         """Indicate whether this relationship represents an analytical discrepancy or contradiction."""
         return self.relationship_type in ("contradicts", "contextual_difference")
 
+    @property
+    def is_reconciled(self) -> bool:
+        """Return True if a reconciliation explanation has been populated."""
+        return bool(self.reconciliation and self.reconciliation.strip())
+
     def summary_label(self) -> str:
         """Produce a formatted indicator badge string for UI and exports."""
         return f"[{self.relationship_type.upper()}] ({self.confidence_percentage}%)"
@@ -212,6 +217,7 @@ class Relationship(BaseModel):
         data = self.model_dump()
         data["confidence_percentage"] = self.confidence_percentage
         data["is_epistemic_conflict"] = self.is_epistemic_conflict
+        data["is_reconciled"] = self.is_reconciled
         data["summary_label"] = self.summary_label()
         return data
 
@@ -261,6 +267,20 @@ class CaseStudy(BaseModel):
     def summary_brief(self) -> str:
         """Return a formatted title and case type summary."""
         return f"[{self.case_type.upper()}] {self.title}"
+
+    @property
+    def involved_doc_ids(self) -> List[str]:
+        """Return sorted unique source document IDs referenced across this case's facts."""
+        return sorted({f.source_doc_id for f in self.facts if f.source_doc_id})
+
+    def to_export_dict(self) -> dict:
+        """Serialize case study with summary counts and document lineage."""
+        data = self.model_dump()
+        data["summary_brief"] = self.summary_brief()
+        data["fact_count"] = len(self.facts)
+        data["relationship_count"] = len(self.relationships)
+        data["involved_doc_ids"] = self.involved_doc_ids
+        return data
 
 
 class KnowledgeLayerStats(BaseModel):
