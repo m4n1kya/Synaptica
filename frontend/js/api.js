@@ -48,12 +48,21 @@ const API = {
     },
 
     // Documents
-    async getDocuments(token = null) {
-        return this.request('/api/documents', {}, token);
+    async getDocuments(token = null, params = {}) {
+        const query = new URLSearchParams();
+        if (params.dataset) query.set('dataset', params.dataset);
+        if (params.search) query.set('search', params.search);
+        if (params.status) query.set('status', params.status);
+        const qs = query.toString();
+        return this.request(`/api/documents${qs ? '?' + qs : ''}`, {}, token);
     },
 
     async getDocument(docId, token = null) {
         return this.request(`/api/documents/${docId}`, {}, token);
+    },
+
+    async getDocumentRelationships(docId, token = null) {
+        return this.request(`/api/documents/${docId}/relationships`, {}, token);
     },
 
     async deleteDocument(docId, token = null) {
@@ -78,10 +87,31 @@ const API = {
         const query = new URLSearchParams();
         if (params.category) query.set('category', params.category);
         if (params.doc_id) query.set('doc_id', params.doc_id);
-        if (params.min_confidence) query.set('min_confidence', params.min_confidence);
+        if (params.min_confidence !== undefined && params.min_confidence !== null) {
+            query.set('min_confidence', params.min_confidence);
+        }
         if (params.dataset) query.set('dataset', params.dataset);
+        if (params.search) query.set('search', params.search);
+        if (params.sort_by) query.set('sort_by', params.sort_by);
+        if (params.order) query.set('order', params.order);
+        if (params.limit) query.set('limit', params.limit);
+        if (params.offset) query.set('offset', params.offset);
         const qs = query.toString();
         return this.request(`/api/facts${qs ? '?' + qs : ''}`, {}, token);
+    },
+
+    async getFactsSummary(token = null) {
+        return this.request('/api/facts/summary', {}, token);
+    },
+
+    async getFactConflicts(params = {}, token = null) {
+        const query = new URLSearchParams();
+        if (params.conflict_type) query.set('conflict_type', params.conflict_type);
+        if (params.min_confidence !== undefined && params.min_confidence !== null) {
+            query.set('min_confidence', params.min_confidence);
+        }
+        const qs = query.toString();
+        return this.request(`/api/facts/conflicts${qs ? '?' + qs : ''}`, {}, token);
     },
 
     async getFact(factId, token = null) {
@@ -93,32 +123,61 @@ const API = {
     },
 
     // Relationships
-    async getRelationships(relType = null, token = null) {
-        const qs = relType ? `?rel_type=${relType}` : '';
-        return this.request(`/api/relationships${qs}`, {}, token);
+    async getRelationships(relTypeOrParams = null, token = null) {
+        const query = new URLSearchParams();
+        if (typeof relTypeOrParams === 'string' && relTypeOrParams) {
+            query.set('relationship_type', relTypeOrParams);
+        } else if (relTypeOrParams && typeof relTypeOrParams === 'object') {
+            if (relTypeOrParams.relationship_type) query.set('relationship_type', relTypeOrParams.relationship_type);
+            if (relTypeOrParams.min_confidence !== undefined && relTypeOrParams.min_confidence !== null) {
+                query.set('min_confidence', relTypeOrParams.min_confidence);
+            }
+            if (relTypeOrParams.search) query.set('search', relTypeOrParams.search);
+            if (relTypeOrParams.sort_by) query.set('sort_by', relTypeOrParams.sort_by);
+            if (relTypeOrParams.order) query.set('order', relTypeOrParams.order);
+            if (relTypeOrParams.limit) query.set('limit', relTypeOrParams.limit);
+            if (relTypeOrParams.offset) query.set('offset', relTypeOrParams.offset);
+        }
+        const qs = query.toString();
+        return this.request(`/api/relationships${qs ? '?' + qs : ''}`, {}, token);
     },
 
     async getRelationshipStats(token = null) {
         return this.request('/api/relationships/stats', {}, token);
     },
 
+    async getDocumentPairsMatrix(token = null) {
+        return this.request('/api/matrix/document-pairs', {}, token);
+    },
+
     // Cases
-    async getCases() {
-        return this.request('/api/cases');
+    async getCases(token = null) {
+        return this.request('/api/cases', {}, token);
     },
 
-    // Stats
-    async getStats() {
-        return this.request('/api/stats');
+    async getCaseDetail(caseId, token = null) {
+        return this.request(`/api/cases/${caseId}`, {}, token);
     },
 
-    // Analysis
-    async triggerAnalysis() {
-        return this.request('/api/analyze', { method: 'POST' });
+    // Stats & Export
+    async getStats(token = null) {
+        return this.request('/api/stats', {}, token);
+    },
+
+    async getStatsSummary(token = null) {
+        return this.request('/api/stats/summary', {}, token);
+    },
+
+    async exportKnowledgeGraph(token = null) {
+        return this.request('/api/export', {}, token);
     },
 
     // Health
     async healthCheck() {
         return this.request('/api/health');
+    },
+
+    async readinessCheck() {
+        return this.request('/api/ready');
     }
 };
