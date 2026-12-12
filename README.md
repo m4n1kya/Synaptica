@@ -174,7 +174,7 @@ FastAPI serves both the REST API and the static frontend locally:
 
 ### 4. Running Automated Tests & Coverage
 
-Execute the automated test suite (161 tests) across all API contracts, Pydantic models, and ML pipelines:
+Execute the automated test suite (169 tests) across all API contracts, Pydantic models, and ML pipelines:
 
 ```bash
 # Run all tests using pyproject.toml configuration
@@ -198,17 +198,18 @@ pytest --cov=backend --cov-report=term-missing
 | `GET` | `/api/stats/summary` | Optional | Detailed telemetry summary with relationship breakdown and category counts |
 | `GET` | `/api/export` | Optional | Export complete knowledge graph including documents, facts, relationships, and telemetry |
 | `GET` | `/api/matrix/document-pairs` | Optional | Retrieve relationship distribution counts grouped by canonical document pairs |
-| `GET` | `/api/documents` | Optional | List all ingested documents with optional `dataset` filtering (returns demo dataset if unauthenticated) |
+| `GET` | `/api/documents` | Optional | List all ingested documents with optional `dataset`, `search`, and `status` filtering (returns demo dataset if unauthenticated) |
 | `GET` | `/api/documents/{doc_id}` | Optional | Retrieve detailed document metadata and extracted atomic facts |
 | `GET` | `/api/documents/{doc_id}/relationships` | Optional | Retrieve all cross-document relationships involving facts extracted from a specific document |
 | `DELETE` | `/api/documents/{doc_id}` | Required | Delete a document and cascade-remove its facts and relationships |
 | `POST` | `/api/upload` | Optional | Upload a PDF, extract atomic facts via Gemini, and compute relationships |
-| `GET` | `/api/facts` | Optional | Query facts with optional `category`, `doc_id`, `min_confidence`, `search`, `sort_by`, `order`, `limit`, and `offset` |
+| `GET` | `/api/facts` | Optional | Query facts with optional `category`, `doc_id`, `dataset`, `min_confidence`, `search`, `sort_by`, `order`, `limit`, and `offset` |
 | `GET` | `/api/facts/conflicts` | Optional | Retrieve conflicting fact pairs (`contradicts` and `contextual_difference`) with optional `conflict_type` and `min_confidence` filters |
 | `GET` | `/api/facts/summary` | Optional | Retrieve aggregate analytical telemetry for extracted facts (numeric counts, confidence, and word density) |
 | `GET` | `/api/facts/{fact_id}` | Optional | Retrieve a specific fact with its linked cross-document relationships |
 | `GET` | `/api/categories` | Optional | Retrieve fact distribution counts grouped by category |
 | `GET` | `/api/relationships` | Optional | Query cross-document relationships with optional `relationship_type`, `min_confidence`, `search`, `sort_by`, `order`, `limit`, and `offset` |
+| `GET` | `/api/relationships/stats` | Optional | Retrieve aggregate relationship statistics, conflict ratio, and type breakdown |
 | `GET` | `/api/cases` | Optional | Retrieve curated analytical case studies (Corroboration, Contradiction, etc.) |
 | `GET` | `/api/cases/{case_id}` | Optional | Retrieve details for a specific benchmark case study by its identifier |
 
