@@ -216,11 +216,23 @@ async def get_document_pairs_matrix(user_id: Optional[str] = Depends(get_optiona
 @app.get("/api/documents")
 async def list_documents(
     dataset: Optional[str] = Query(None, description="Filter documents by dataset identifier"),
+    search: Optional[str] = Query(None, description="Case-insensitive text search across filename and description"),
+    status: Optional[str] = Query(None, description="Filter documents by processing status"),
     user_id: Optional[str] = Depends(get_optional_user)
 ) -> List[Dict[str, Any]]:
-    """List all ingested documents in the active workspace with optional dataset filtering."""
+    """List all ingested documents in the active workspace with optional dataset, search, and status filtering."""
     store = FirestoreStore(user_id) if user_id else demo_store
     docs = store.get_all_documents(dataset=dataset)
+    if status:
+        docs = [d for d in docs if d.status.lower() == status.lower()]
+    if search:
+        s_lower = search.lower()
+        docs = [
+            d for d in docs
+            if s_lower in d.filename.lower()
+            or s_lower in (d.original_filename or "").lower()
+            or s_lower in (d.description or "").lower()
+        ]
     return [d.model_dump() for d in docs]
 
 
@@ -388,6 +400,7 @@ async def upload_pdf(file: UploadFile = File(...), user_id: Optional[str] = Depe
 async def list_facts(
     category: Optional[str] = Query(None, description="Filter by category"),
     doc_id: Optional[str] = Query(None, description="Filter by source document ID"),
+    dataset: Optional[str] = Query(None, description="Filter facts by source document dataset identifier"),
     min_confidence: float = Query(0.0, ge=0.0, le=1.0, description="Minimum confidence score"),
     search: Optional[str] = Query(None, description="Case-insensitive text search"),
     sort_by: Optional[str] = Query(None, description="Field to sort facts by (confidence, category, extracted_at)"),
@@ -396,9 +409,12 @@ async def list_facts(
     offset: int = Query(0, ge=0, description="Number of items to skip"),
     user_id: Optional[str] = Depends(get_optional_user)
 ) -> List[Dict[str, Any]]:
-    """Query extracted facts with optional filters for category, document, search text, sorting, and pagination."""
+    """Query extracted facts with optional filters for category, document, dataset, search text, sorting, and pagination."""
     store = FirestoreStore(user_id) if user_id else demo_store
     facts = store.get_all_facts(category=category, doc_id=doc_id, min_confidence=min_confidence)
+    if dataset:
+        dataset_doc_ids = {d.id for d in store.get_all_documents(dataset=dataset)}
+        facts = [f for f in facts if f.source_doc_id in dataset_doc_ids]
     if search:
         s_lower = search.lower()
         facts = [f for f in facts if s_lower in f.statement.lower() or s_lower in f.evidence_text.lower()]

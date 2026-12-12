@@ -184,6 +184,40 @@ def test_documents_endpoint_dataset_filtering():
     assert res_nonexistent.json() == []
 
 
+def test_documents_endpoint_search_and_status():
+    """Verify /api/documents filters by search query and processing status."""
+    res_search = client.get("/api/documents?search=delhivery")
+    assert res_search.status_code == 200
+    docs_search = res_search.json()
+    assert len(docs_search) > 0
+    for doc in docs_search:
+        combined = f"{doc['filename']} {doc.get('original_filename', '')} {doc.get('description', '')}".lower()
+        assert "delhivery" in combined
+
+    res_status = client.get("/api/documents?status=processed")
+    assert res_status.status_code == 200
+    assert len(res_status.json()) > 0
+
+    res_error = client.get("/api/documents?status=error")
+    assert res_error.status_code == 200
+    assert res_error.json() == []
+
+
+def test_facts_dataset_filtering():
+    """Verify /api/facts filters extracted facts by dataset identifier."""
+    res_delhivery_docs = client.get("/api/documents?dataset=delhivery")
+    assert res_delhivery_docs.status_code == 200
+    delhivery_doc_ids = {d["id"] for d in res_delhivery_docs.json()}
+
+    res_facts = client.get("/api/facts?dataset=delhivery")
+    assert res_facts.status_code == 200
+    facts = res_facts.json()
+    assert len(facts) > 0
+    for f in facts:
+        assert f["source_doc_id"] in delhivery_doc_ids
+
+
+
 def test_cases_endpoint():
     """Verify /api/cases serves the analytical case studies."""
     response = client.get("/api/cases")
