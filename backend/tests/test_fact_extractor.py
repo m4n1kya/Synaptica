@@ -9,6 +9,7 @@ from fact_extractor import (
     _parse_json,
     _safe_response_text,
     _is_rate_limit_error,
+    _normalize_confidence,
     _build_fact_from_raw,
     EXTRACTION_CATEGORIES,
     extract_all_facts,
@@ -393,6 +394,41 @@ def test_is_rate_limit_error_and_build_fact_from_raw():
     assert fact.value == "7.2"
     assert fact.page_numbers == [3, 4]
     assert fact.context.time_period == ""
+
+
+def test_normalize_confidence_and_whitespace_sanitization():
+    """Verify _normalize_confidence clamps out-of-range/invalid values and strips whitespace fields."""
+    assert _normalize_confidence(1.5) == 1.0
+    assert _normalize_confidence(-0.4) == 0.0
+    assert _normalize_confidence(None) == 0.8
+    assert _normalize_confidence("high") == 0.8
+    assert _normalize_confidence(float("nan")) == 0.8
+    assert _normalize_confidence("0.75") == 0.75
+
+    # Whitespace-only statement should return None
+    assert _build_fact_from_raw({"statement": "   \t  "}, "d1", "doc.pdf", [1]) is None
+
+    normalized = _build_fact_from_raw(
+        {
+            "statement": "  CPI averaged 4.9%  ",
+            "value": " 4.9 ",
+            "unit": " % ",
+            "category": "   ",
+            "confidence": 1.35,
+            "evidence_text": "  Quote here  ",
+        },
+        doc_id="d1",
+        doc_name="doc.pdf",
+        fallback_pages=[2],
+    )
+    assert normalized is not None
+    assert normalized.statement == "CPI averaged 4.9%"
+    assert normalized.value == "4.9"
+    assert normalized.unit == "%"
+    assert normalized.category == "General"
+    assert normalized.confidence == 1.0
+    assert normalized.evidence_text == "Quote here"
+
 
 
 

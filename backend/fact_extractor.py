@@ -97,6 +97,19 @@ def _is_rate_limit_error(exc: Exception) -> bool:
     )
 
 
+def _normalize_confidence(raw_conf, default: float = 0.8) -> float:
+    """Parse and clamp an LLM confidence value into [0.0, 1.0]."""
+    if raw_conf is None:
+        return default
+    try:
+        val = float(raw_conf)
+    except (ValueError, TypeError):
+        return default
+    if val != val:  # NaN check
+        return default
+    return max(0.0, min(1.0, val))
+
+
 def _build_fact_from_raw(
     raw: dict,
     doc_id: str,
@@ -104,26 +117,29 @@ def _build_fact_from_raw(
     fallback_pages: List[int],
 ) -> Optional[Fact]:
     """Convert a parsed LLM fact dictionary into a validated Fact model, or None if invalid."""
-    if not isinstance(raw, dict) or not raw.get("statement"):
+    if not isinstance(raw, dict):
+        return None
+    statement = str(raw.get("statement") or "").strip()
+    if not statement:
         return None
     ctx = raw.get("context") or {}
     if not isinstance(ctx, dict):
         ctx = {}
     return Fact(
         id=f"f-{uuid.uuid4().hex[:8]}",
-        statement=raw["statement"],
-        value=str(raw["value"]) if raw.get("value") is not None else None,
-        unit=raw.get("unit") or "",
-        category=raw.get("category") or "General",
-        confidence=float(raw.get("confidence", 0.8)),
+        statement=statement,
+        value=str(raw["value"]).strip() if raw.get("value") is not None else None,
+        unit=str(raw.get("unit") or "").strip(),
+        category=str(raw.get("category") or "General").strip() or "General",
+        confidence=_normalize_confidence(raw.get("confidence", 0.8)),
         source_doc_id=doc_id,
         source_doc_name=doc_name,
         page_numbers=raw.get("page_numbers") or fallback_pages,
-        evidence_text=raw.get("evidence_text") or "",
+        evidence_text=str(raw.get("evidence_text") or "").strip(),
         context=Context(
-            time_period=ctx.get("time_period", ""),
-            scope=ctx.get("scope", ""),
-            methodology=ctx.get("methodology", ""),
+            time_period=str(ctx.get("time_period", "") or "").strip(),
+            scope=str(ctx.get("scope", "") or "").strip(),
+            methodology=str(ctx.get("methodology", "") or "").strip(),
         ),
     )
 
