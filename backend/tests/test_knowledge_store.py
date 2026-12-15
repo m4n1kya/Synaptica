@@ -334,6 +334,28 @@ def test_knowledge_store_get_relationships_for_document():
     assert store.get_relationships_for_document("doc_missing") == []
 
 
+def test_knowledge_store_get_document_summary():
+    """Verify get_document_summary computes facts, categories, relationships, and handles missing docs."""
+    store = KnowledgeStore(load_demo=False)
+    assert store.get_document_summary("missing") is None
+
+    store.add_document(Document(id="doc_1", filename="report.pdf", original_filename="Annual Report"))
+    store.add_fact(Fact(id="f1", statement="S1", category="Revenue", confidence=0.8, source_doc_id="doc_1"))
+    store.add_fact(Fact(id="f2", statement="S2", category="Profitability", confidence=0.9, source_doc_id="doc_1"))
+    store.add_fact(Fact(id="f3", statement="S3", category="Revenue", confidence=0.95, source_doc_id="doc_2"))
+    store.add_relationship(Relationship(id="r1", fact_a_id="f1", fact_b_id="f3", relationship_type="corroborates"))
+
+    summary = store.get_document_summary("doc_1")
+    assert summary is not None
+    assert summary["document"]["display_name"] == "Annual Report"
+    assert summary["fact_count"] == 2
+    assert summary["relationship_count"] == 1
+    assert summary["avg_confidence"] == 0.85
+    assert summary["categories"] == {"Revenue": 1, "Profitability": 1}
+    assert summary["relationship_breakdown"]["corroborates"] == 1
+
+
+
 
 
 

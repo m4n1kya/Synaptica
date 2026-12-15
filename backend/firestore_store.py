@@ -1,6 +1,6 @@
 import firebase_admin
 from firebase_admin import credentials, firestore
-from typing import List, Optional, Dict
+from typing import List, Optional, Dict, Any
 from models import Fact, Relationship, Document, CaseStudy
 import os
 import json
@@ -188,3 +188,36 @@ class FirestoreStore:
             matrix[pair_key][r.relationship_type] = matrix[pair_key].get(r.relationship_type, 0) + 1
             matrix[pair_key]["total"] += 1
         return matrix
+
+    def get_document_summary(self, doc_id: str) -> Optional[Dict[str, Any]]:
+        """Return detailed analytics summary for a user's document, or None if not found."""
+        doc_ref = self.user_ref.collection('documents').document(doc_id).get()
+        if not doc_ref.exists:
+            return None
+        doc = Document(**doc_ref.to_dict())
+        facts = self.get_all_facts(doc_id=doc_id)
+        fact_ids = {f.id for f in facts}
+        rels = [
+            r for r in self.get_relationships()
+            if r.fact_a_id in fact_ids or r.fact_b_id in fact_ids
+        ] if fact_ids else []
+        categories: Dict[str, int] = {}
+        for f in facts:
+            categories[f.category] = categories.get(f.category, 0) + 1
+        rel_breakdown = {
+            "corroborates": 0,
+            "contradicts": 0,
+            "contextual_difference": 0,
+            "extraction_failure": 0,
+        }
+        for r in rels:
+            rel_breakdown[r.relationship_type] = rel_breakdown.get(r.relationship_type, 0) + 1
+        avg_conf = round(sum(f.confidence for f in facts) / len(facts), 3) if facts else 0.0
+        return {
+            "document": doc.to_export_dict(),
+            "fact_count": len(facts),
+            "relationship_count": len(rels),
+            "avg_confidence": avg_conf,
+            "categories": dict(sorted(categories.items(), key=lambda x: -x[1])),
+            "relationship_breakdown": rel_breakdown,
+        }

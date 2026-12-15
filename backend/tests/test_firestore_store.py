@@ -333,6 +333,38 @@ def test_firestore_store_get_relationships_for_document(mock_get_db):
         assert store.get_relationships_for_document("doc_missing") == []
 
 
+@patch("firestore_store.get_db")
+def test_firestore_store_get_document_summary(mock_get_db):
+    """Verify FirestoreStore.get_document_summary handles missing and populated docs."""
+    mock_db = MagicMock()
+    mock_get_db.return_value = mock_db
+
+    from firestore_store import FirestoreStore
+    from models import Fact, Relationship
+    store = FirestoreStore("user_summary_doc")
+
+    doc_ref = MagicMock()
+    doc_ref.exists = False
+    store.user_ref.collection.return_value.document.return_value.get.return_value = doc_ref
+    assert store.get_document_summary("missing_doc") is None
+
+    doc_ref.exists = True
+    doc_ref.to_dict.return_value = {"id": "d1", "filename": "u.pdf", "original_filename": "User Doc"}
+    f1 = Fact(id="f1", statement="Fact 1", category="Trade", confidence=0.9, source_doc_id="d1")
+    r1 = Relationship(id="r1", fact_a_id="f1", fact_b_id="f2", relationship_type="contradicts")
+
+    with patch.object(store, "get_all_facts", return_value=[f1]), \
+         patch.object(store, "get_relationships", return_value=[r1]):
+        summary = store.get_document_summary("d1")
+
+    assert summary is not None
+    assert summary["document"]["display_name"] == "User Doc"
+    assert summary["fact_count"] == 1
+    assert summary["relationship_count"] == 1
+    assert summary["relationship_breakdown"]["contradicts"] == 1
+
+
+
 
 
 

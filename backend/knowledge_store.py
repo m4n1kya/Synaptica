@@ -4,7 +4,7 @@ In-memory store with JSON persistence for documents, facts, and relationships.
 """
 import json
 import os
-from typing import List, Optional, Dict
+from typing import List, Optional, Dict, Any
 from models import Fact, Relationship, Document, CaseStudy, KnowledgeLayerStats
 from demo_data import get_demo_documents, get_demo_facts, get_demo_relationships, get_demo_cases
 
@@ -200,6 +200,34 @@ class KnowledgeStore:
             matrix[pair_key][r.relationship_type] = matrix[pair_key].get(r.relationship_type, 0) + 1
             matrix[pair_key]["total"] += 1
         return matrix
+
+    def get_document_summary(self, doc_id: str) -> Optional[Dict[str, Any]]:
+        """Return detailed analytics summary for a single document, or None if not found."""
+        doc = self.documents.get(doc_id)
+        if not doc:
+            return None
+        facts = self.get_all_facts(doc_id=doc_id)
+        rels = self.get_relationships_for_document(doc_id)
+        categories: Dict[str, int] = {}
+        for f in facts:
+            categories[f.category] = categories.get(f.category, 0) + 1
+        rel_breakdown = {
+            "corroborates": 0,
+            "contradicts": 0,
+            "contextual_difference": 0,
+            "extraction_failure": 0,
+        }
+        for r in rels:
+            rel_breakdown[r.relationship_type] = rel_breakdown.get(r.relationship_type, 0) + 1
+        avg_conf = round(sum(f.confidence for f in facts) / len(facts), 3) if facts else 0.0
+        return {
+            "document": doc.to_export_dict(),
+            "fact_count": len(facts),
+            "relationship_count": len(rels),
+            "avg_confidence": avg_conf,
+            "categories": dict(sorted(categories.items(), key=lambda x: -x[1])),
+            "relationship_breakdown": rel_breakdown,
+        }
 
     def get_stats(self) -> KnowledgeLayerStats:
         rels = list(self.relationships.values())
