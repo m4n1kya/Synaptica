@@ -50,10 +50,12 @@ const FactsPanel = {
         const container = document.getElementById('facts-filters');
         if (!container) return;
 
-        let html = '<button class="filter-chip active" data-category="all">All (${this.facts.length})</button>';
-        html = `<button class="filter-chip active" data-category="all">All (${this.facts.length})</button>`;
+        const allActive = this.activeCategory === 'all' ? 'active' : '';
+        let html = `<button class="filter-chip ${allActive}" data-category="all">All (${this.facts.length})</button>`;
         this.categories.forEach(cat => {
-            html += `<button class="filter-chip" data-category="${cat.name}">${cat.name} (${cat.count})</button>`;
+            const isActive = this.activeCategory === cat.name ? 'active' : '';
+            const safeCat = this.escapeHtml(cat.name);
+            html += `<button class="filter-chip ${isActive}" data-category="${safeCat}">${safeCat} (${cat.count})</button>`;
         });
         container.innerHTML = html;
 
@@ -69,7 +71,8 @@ const FactsPanel = {
 
     setupSearch() {
         const search = document.getElementById('facts-search');
-        if (!search) return;
+        if (!search || search.dataset.bound === 'true') return;
+        search.dataset.bound = 'true';
         let timeout;
         search.addEventListener('input', (e) => {
             clearTimeout(timeout);
@@ -119,25 +122,30 @@ const FactsPanel = {
                 : fact.confidence >= 0.7 ? 'confidence-medium' : 'confidence-low';
             
             const isDemo = fact.isDemo ? `<span style="font-size: 0.65rem; background: rgba(144,202,249,0.15); color: #90CAF9; padding: 2px 6px; border-radius: 4px; margin-left: 8px; vertical-align: middle; border: 1px solid rgba(144,202,249,0.3);">DEMO</span>` : '';
+            const safeCategory = this.escapeHtml(fact.category || 'General');
+            const safeStatement = this.escapeHtml(fact.statement || '');
+            const safeValue = fact.value ? this.escapeHtml(fact.value) : '';
+            const safeUnit = this.escapeHtml(fact.unit || '');
+            const safeDoc = this.escapeHtml(this.truncate(fact.source_doc_name || '', 25));
 
             return `
-                <div class="fact-card" data-stagger style="animation-delay: ${i * 40}ms;" onclick="FactsPanel.showDetail('${fact.id}')">
+                <div class="fact-card" data-stagger style="animation-delay: ${i * 40}ms;" onclick="FactsPanel.showDetail('${this.escapeHtml(fact.id)}')">
                     <div class="fact-header">
                         <div>
-                            <span class="badge badge-category">${fact.category}</span>
+                            <span class="badge badge-category">${safeCategory}</span>
                             ${isDemo}
                         </div>
                         <span class="text-xs text-muted font-mono">${confPercent}%</span>
                     </div>
-                    ${fact.value ? `<div class="fact-value">${fact.value}<span style="font-size: 0.6em; color: var(--text-muted); margin-left: 4px;">${fact.unit || ''}</span></div>` : ''}
-                    <p class="fact-statement">${fact.statement}</p>
+                    ${safeValue ? `<div class="fact-value">${safeValue}<span style="font-size: 0.6em; color: var(--text-muted); margin-left: 4px;">${safeUnit}</span></div>` : ''}
+                    <p class="fact-statement">${safeStatement}</p>
                     <div style="margin-top: var(--space-3);">
                         <div class="confidence-bar">
                             <div class="confidence-fill ${confClass}" style="width: ${confPercent}%"></div>
                         </div>
                     </div>
                     <div class="fact-meta">
-                        <span>${this.truncate(fact.source_doc_name || '', 25)}</span>
+                        <span>${safeDoc}</span>
                         ${fact.page_numbers?.length ? `<span>p. ${fact.page_numbers.join(', ')}</span>` : ''}
                     </div>
                 </div>
@@ -160,5 +168,14 @@ const FactsPanel = {
 
     truncate(str, len) {
         return str.length > len ? str.substring(0, len) + '…' : str;
+    },
+
+    escapeHtml(str) {
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
     }
 };
