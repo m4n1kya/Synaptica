@@ -809,6 +809,67 @@ def test_stats_and_cases_authenticated():
         assert res_cases.json() == []
 
 
+def test_facts_query_validation_bounds():
+    """Verify /api/facts validates query parameter bounds (422) and sorts by extracted_at."""
+    assert client.get("/api/facts?min_confidence=1.5").status_code == 422
+    assert client.get("/api/facts?min_confidence=-0.1").status_code == 422
+    assert client.get("/api/facts?limit=0").status_code == 422
+    assert client.get("/api/facts?offset=-1").status_code == 422
+
+    res_ext = client.get("/api/facts?sort_by=extracted_at&order=asc&limit=5")
+    assert res_ext.status_code == 200
+    items = res_ext.json()
+    assert len(items) == 5
+    for i in range(len(items) - 1):
+        assert items[i]["extracted_at"] <= items[i + 1]["extracted_at"]
+
+
+def test_relationships_type_sorting_and_pagination():
+    """Verify /api/relationships sorts alphabetically by type and supports limit/offset pagination."""
+    assert client.get("/api/relationships?min_confidence=2.0").status_code == 422
+    assert client.get("/api/relationships?limit=0").status_code == 422
+
+    res_all = client.get("/api/relationships?sort_by=type&order=asc")
+    assert res_all.status_code == 200
+    all_items = res_all.json()
+    assert len(all_items) >= 3
+    for i in range(len(all_items) - 1):
+        assert all_items[i]["relationship"]["relationship_type"].lower() <= all_items[i + 1]["relationship"]["relationship_type"].lower()
+
+    res_page = client.get("/api/relationships?sort_by=type&order=asc&offset=1&limit=2")
+    assert res_page.status_code == 200
+    assert res_page.json() == all_items[1:3]
+
+
+def test_get_document_relationships_authenticated():
+    """Verify /api/documents/{doc_id}/relationships retrieves user edges or 404."""
+    from models import Fact, Relationship
+    f1 = Fact(id="f1", statement="Claim A", source_doc_id="doc_u")
+    f2 = Fact(id="f2", statement="Claim B", source_doc_id="doc_v")
+    r1 = Relationship(id="r1", fact_a_id="f1", fact_b_id="f2", relationship_type="corroborates")
+
+    with patch("firebase_admin.auth.verify_id_token", return_value={"uid": "user_doc_rel"}), \
+         patch("main.FirestoreStore") as MockStore:
+        mock_store = MockStore.return_value
+        doc_ref = MagicMock()
+        doc_ref.exists = True
+        mock_store.user_ref.collection.return_value.document.return_value.get.return_value = doc_ref
+        mock_store.get_relationships_for_document.return_value = [r1]
+        mock_store.get_all_facts.return_value = [f1, f2]
+
+        res = client.get("/api/documents/doc_u/relationships", headers={"Authorization": "Bearer doc_rel_tok"})
+        assert res.status_code == 200
+        data = res.json()
+        assert data["doc_id"] == "doc_u"
+        assert data["total_relationships"] == 1
+        assert data["relationships"][0]["relationship"]["id"] == "r1"
+
+        doc_ref.exists = False
+        res_404 = client.get("/api/documents/doc_missing/relationships", headers={"Authorization": "Bearer doc_rel_tok"})
+        assert res_404.status_code == 404
+
+
+
 
 
 
