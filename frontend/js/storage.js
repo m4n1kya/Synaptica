@@ -99,8 +99,20 @@ window.StorageManager = {
         } else {
             await deleteLocal('documents', docId);
             const facts = await getLocal('facts');
+            const deletedFactIds = new Set();
             for (let f of facts) {
-                if (f.source_doc_id === docId) await deleteLocal('facts', f.id);
+                if (f.source_doc_id === docId) {
+                    deletedFactIds.add(f.id);
+                    await deleteLocal('facts', f.id);
+                }
+            }
+            if (deletedFactIds.size > 0) {
+                const rels = await getLocal('relationships');
+                for (let r of rels) {
+                    if (deletedFactIds.has(r.fact_a_id) || deletedFactIds.has(r.fact_b_id)) {
+                        await deleteLocal('relationships', r.id);
+                    }
+                }
             }
             return { status: 'success' };
         }
@@ -108,7 +120,7 @@ window.StorageManager = {
 
     async getFacts(category = null, doc_id = null) {
         const token = await this.getToken();
-        if (token) return await API.getFacts(category, doc_id, token);
+        if (token) return await API.getFacts({ category, doc_id }, token);
         
         // Unauthenticated: Merge Static Demo Data + Local Data
         const demo = await this.getStaticDemoData();
