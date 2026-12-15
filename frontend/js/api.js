@@ -65,6 +65,10 @@ const API = {
         return this.request(`/api/documents/${docId}/relationships`, {}, token);
     },
 
+    async getDocumentSummary(docId, token = null) {
+        return this.request(`/api/documents/${docId}/summary`, {}, token);
+    },
+
     async deleteDocument(docId, token = null) {
         return this.request(`/api/documents/${docId}`, { method: 'DELETE' }, token);
     },

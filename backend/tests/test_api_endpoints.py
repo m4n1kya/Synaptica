@@ -318,6 +318,46 @@ def test_get_document_relationships_success_and_not_found():
     assert resp_404.json().get("detail") == "Document not found"
 
 
+def test_get_document_summary_demo_and_not_found():
+    """Verify /api/documents/{doc_id}/summary computes metrics or returns 404."""
+    response = client.get("/api/documents/doc-eco-survey/summary")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "ok"
+    assert data["document"]["id"] == "doc-eco-survey"
+    assert data["fact_count"] > 0
+    assert data["relationship_count"] > 0
+    assert "categories" in data
+    assert "relationship_breakdown" in data
+
+    resp_404 = client.get("/api/documents/missing_doc_999/summary")
+    assert resp_404.status_code == 404
+    assert resp_404.json().get("detail") == "Document not found"
+
+
+def test_get_document_summary_authenticated():
+    """Verify /api/documents/{doc_id}/summary delegates to FirestoreStore."""
+    with patch("firebase_admin.auth.verify_id_token", return_value={"uid": "user_doc_sum"}), \
+         patch("main.FirestoreStore") as MockStore:
+        mock_store = MockStore.return_value
+        mock_store.get_document_summary.return_value = {
+            "document": {"id": "d_auth", "filename": "auth.pdf"},
+            "fact_count": 3,
+            "relationship_count": 1,
+            "avg_confidence": 0.9,
+            "categories": {"Revenue": 3},
+            "relationship_breakdown": {"corroborates": 1},
+        }
+        res = client.get("/api/documents/d_auth/summary", headers={"Authorization": "Bearer sum_tok"})
+        assert res.status_code == 200
+        assert res.json()["fact_count"] == 3
+
+        mock_store.get_document_summary.return_value = None
+        res_404 = client.get("/api/documents/d_missing/summary", headers={"Authorization": "Bearer sum_tok"})
+        assert res_404.status_code == 404
+
+
+
 
 def test_delete_document_unauthorized():
     """Verify /api/documents/{doc_id} rejects deletion when unauthenticated."""

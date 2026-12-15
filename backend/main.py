@@ -285,6 +285,16 @@ async def get_document_relationships(doc_id: str, user_id: Optional[str] = Depen
     }
 
 
+@app.get("/api/documents/{doc_id}/summary")
+async def get_document_summary(doc_id: str, user_id: Optional[str] = Depends(get_optional_user)) -> Dict[str, Any]:
+    """Retrieve aggregate analytical telemetry and relationship breakdown for a specific document."""
+    store = FirestoreStore(user_id) if user_id else demo_store
+    summary = store.get_document_summary(doc_id)
+    if not summary:
+        raise HTTPException(status_code=404, detail="Document not found")
+    return {"status": "ok", **summary}
+
+
 def _enrich_relationships(rels: List[Any], facts_by_id: Dict[str, Any]) -> List[Dict[str, Any]]:
     """Attach source and target Fact payloads to each Relationship object."""
     enriched = []
