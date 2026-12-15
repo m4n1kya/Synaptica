@@ -174,7 +174,7 @@ FastAPI serves both the REST API and the static frontend locally:
 
 ### 4. Running Automated Tests & Coverage
 
-Execute the automated test suite (169 tests) across all API contracts, Pydantic models, and ML pipelines:
+Execute the automated test suite (177 tests) across all API contracts, Pydantic models, and ML pipelines:
 
 ```bash
 # Run all tests using pyproject.toml configuration
@@ -201,6 +201,7 @@ pytest --cov=backend --cov-report=term-missing
 | `GET` | `/api/documents` | Optional | List all ingested documents with optional `dataset`, `search`, and `status` filtering (returns demo dataset if unauthenticated) |
 | `GET` | `/api/documents/{doc_id}` | Optional | Retrieve detailed document metadata and extracted atomic facts |
 | `GET` | `/api/documents/{doc_id}/relationships` | Optional | Retrieve all cross-document relationships involving facts extracted from a specific document |
+| `GET` | `/api/documents/{doc_id}/summary` | Optional | Retrieve per-document analytics summary (fact count, categories, confidence, and relationship breakdown) |
 | `DELETE` | `/api/documents/{doc_id}` | Required | Delete a document and cascade-remove its facts and relationships |
 | `POST` | `/api/upload` | Optional | Upload a PDF, extract atomic facts via Gemini, and compute relationships |
 | `GET` | `/api/facts` | Optional | Query facts with optional `category`, `doc_id`, `dataset`, `min_confidence`, `search`, `sort_by`, `order`, `limit`, and `offset` |
