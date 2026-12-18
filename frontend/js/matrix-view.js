@@ -85,21 +85,23 @@ const MatrixView = {
         // Build HTML
         let html = '<thead><tr><th class="doc-cell">Document</th>';
         categories.forEach(cat => {
-            html += `<th>${cat}</th>`;
+            html += `<th>${this.escapeHtml(cat)}</th>`;
         });
         html += '</tr></thead><tbody>';
 
         docs.forEach(doc => {
             const isDemo = doc.isDemo ? `<span style="font-size: 0.65rem; background: rgba(144,202,249,0.15); color: #90CAF9; padding: 2px 6px; border-radius: 4px; margin-left: 8px; vertical-align: middle; border: 1px solid rgba(144,202,249,0.3);">DEMO</span>` : '';
+            const safeDocTitle = this.escapeHtml(doc.original_filename || doc.filename || '');
+            const safeDocId = this.escapeHtml(doc.id || '');
             html += `<tr>`;
             html += `<td class="doc-cell">
                 <div style="display:flex; align-items:center; gap:8px;">
                     <span style="font-size:1.2rem;"></span>
                     <div style="flex:1;">
-                        <div style="font-size: 0.8rem; font-weight: 600;">${doc.original_filename || doc.filename} ${isDemo}</div>
+                        <div style="font-size: 0.8rem; font-weight: 600;">${safeDocTitle} ${isDemo}</div>
                         <div style="font-size: 0.7rem; color: var(--text-muted);">${doc.fact_count} facts · ${doc.page_count} pages</div>
                     </div>
-                    <button class="btn-remove-doc" onclick="MatrixView.deleteDocument('${doc.id}')" style="background:transparent; border:none; color:var(--text-muted); cursor:pointer; padding: 4px; border-radius: 4px; transition: color 0.2s;" onmouseover="this.style.color='var(--color-contradict)'" onmouseout="this.style.color='var(--text-muted)'" title="Remove Document">
+                    <button class="btn-remove-doc" onclick="MatrixView.deleteDocument('${safeDocId}')" style="background:transparent; border:none; color:var(--text-muted); cursor:pointer; padding: 4px; border-radius: 4px; transition: color 0.2s;" onmouseover="this.style.color='var(--color-contradict)'" onmouseout="this.style.color='var(--text-muted)'" title="Remove Document">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
                     </button>
                 </div>
@@ -111,11 +113,12 @@ const MatrixView = {
                     html += `<td><span class="text-muted" style="font-size:0.75rem;">—</span></td>`;
                 } else {
                     const topFact = cellFacts[0];
+                    const safeFactId = this.escapeHtml(topFact.id || '');
                     const displayValue = topFact.value
-                        ? `${topFact.value}${topFact.unit ? ' ' + topFact.unit : ''}`
+                        ? this.escapeHtml(`${topFact.value}${topFact.unit ? ' ' + topFact.unit : ''}`)
                         : '';
                     html += `<td>
-                        <div class="matrix-cell-content" data-factid="${topFact.id}" style="cursor:pointer;" onclick="MatrixView.showFactDetail('${topFact.id}')">
+                        <div class="matrix-cell-content" data-factid="${safeFactId}" style="cursor:pointer;" onclick="MatrixView.showFactDetail('${safeFactId}')">
                             ${displayValue ? `<div class="matrix-cell-value">${displayValue}</div>` : ''}
                             <div class="matrix-cell-count">${cellFacts.length} fact${cellFacts.length > 1 ? 's' : ''}</div>
                         </div>
@@ -134,9 +137,8 @@ const MatrixView = {
         const fact = this.facts.find(f => f.id === factId);
         if (!fact) return;
 
-        // Create a mini tooltip/modal showing fact details
-        const existing = document.querySelector('.matrix-detail-popup');
-        if (existing) existing.remove();
+        // Clean up any existing popup and backdrop to prevent stacking
+        document.querySelectorAll('.matrix-detail-popup, .matrix-backdrop').forEach(el => el.remove());
 
         const popup = document.createElement('div');
         popup.className = 'matrix-detail-popup';
@@ -149,17 +151,22 @@ const MatrixView = {
         `;
 
         const confClass = fact.confidence >= 0.9 ? 'confidence-high' : fact.confidence >= 0.7 ? 'confidence-medium' : 'confidence-low';
+        const safeCategory = this.escapeHtml(fact.category || 'General');
+        const safeValue = fact.value ? this.escapeHtml(`${fact.value} ${fact.unit || ''}`.trim()) : '';
+        const safeStatement = this.escapeHtml(fact.statement || '');
+        const safeEvidence = this.escapeHtml(fact.evidence_text || '');
+        const safeDocName = this.escapeHtml(fact.source_doc_name || '');
 
         popup.innerHTML = `
             <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom: 1rem;">
-                <span class="badge badge-category">${fact.category}</span>
-                <button onclick="this.closest('.matrix-detail-popup').remove(); document.querySelector('.matrix-backdrop')?.remove();" class="btn-icon" style="font-size: 1rem;">✕</button>
+                <span class="badge badge-category">${safeCategory}</span>
+                <button class="btn-icon matrix-popup-close" style="font-size: 1rem;" aria-label="Close">✕</button>
             </div>
-            ${fact.value ? `<div class="fact-value">${fact.value} ${fact.unit || ''}</div>` : ''}
-            <p style="color: var(--text-primary); font-size: 0.95rem; margin: 0.75rem 0;">${fact.statement}</p>
+            ${safeValue ? `<div class="fact-value">${safeValue}</div>` : ''}
+            <p style="color: var(--text-primary); font-size: 0.95rem; margin: 0.75rem 0;">${safeStatement}</p>
             <div class="evidence-block">
-                "${fact.evidence_text}"
-                <span class="evidence-source">${fact.source_doc_name} · Page${fact.page_numbers?.length > 1 ? 's' : ''} ${fact.page_numbers?.join(', ') || '?'}</span>
+                "${safeEvidence}"
+                <span class="evidence-source">${safeDocName} · Page${fact.page_numbers?.length > 1 ? 's' : ''} ${fact.page_numbers?.join(', ') || '?'}</span>
             </div>
             <div style="margin-top: 1rem;">
                 <div style="display:flex; justify-content:space-between; font-size:0.75rem; color: var(--text-muted); margin-bottom: 4px;">
@@ -172,8 +179,8 @@ const MatrixView = {
             </div>
             ${fact.context ? `
                 <div style="margin-top: 1rem; display:flex; gap:0.5rem; flex-wrap:wrap;">
-                    ${fact.context.time_period ? `<span class="badge badge-doc">${fact.context.time_period}</span>` : ''}
-                    ${fact.context.scope ? `<span class="badge badge-doc">🎯 ${fact.context.scope}</span>` : ''}
+                    ${fact.context.time_period ? `<span class="badge badge-doc">${this.escapeHtml(fact.context.time_period)}</span>` : ''}
+                    ${fact.context.scope ? `<span class="badge badge-doc">🎯 ${this.escapeHtml(fact.context.scope)}</span>` : ''}
                 </div>
             ` : ''}
         `;
@@ -185,13 +192,31 @@ const MatrixView = {
             position: fixed; inset: 0; background: rgba(0,0,0,0.6);
             z-index: 999; backdrop-filter: blur(4px);
         `;
-        backdrop.addEventListener('click', () => {
+
+        const closePopup = () => {
             popup.remove();
             backdrop.remove();
-        });
+            document.removeEventListener('keydown', onKeyDown);
+        };
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') closePopup();
+        };
+
+        backdrop.addEventListener('click', closePopup);
+        popup.querySelector('.matrix-popup-close')?.addEventListener('click', closePopup);
+        document.addEventListener('keydown', onKeyDown);
 
         document.body.appendChild(backdrop);
         document.body.appendChild(popup);
+    },
+
+    escapeHtml(str) {
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
     },
 
     async deleteDocument(docId) {
