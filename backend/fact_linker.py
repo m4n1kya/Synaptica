@@ -9,6 +9,7 @@ import re
 import uuid
 from typing import List, Optional, Tuple, Dict
 from models import Fact, Relationship
+from fact_extractor import _normalize_confidence
 
 logger = logging.getLogger("synaptica.fact_linker")
 
@@ -147,17 +148,18 @@ async def classify_relationship(
         raw = re.sub(r'^```(?:json)?\s*', '', raw, flags=re.MULTILINE)
         raw = re.sub(r'\s*```\s*$', '', raw, flags=re.MULTILINE)
         result = json.loads(raw)
-        
-        if result.get("relationship_type") == "unrelated":
+
+        rel_type = str(result.get("relationship_type") or "").strip().lower()
+        if not rel_type or rel_type == "unrelated":
             return None
 
         return Relationship(
             id=f"rel-{uuid.uuid4().hex[:8]}",
             fact_a_id=fact_a.id,
             fact_b_id=fact_b.id,
-            relationship_type=result["relationship_type"],
-            explanation=result.get("explanation", ""),
-            confidence=float(result.get("confidence", 0.8)),
+            relationship_type=rel_type,
+            explanation=str(result.get("explanation") or "").strip(),
+            confidence=_normalize_confidence(result.get("confidence", 0.8)),
             reconciliation=result.get("reconciliation"),
             reasoning_trace=result.get("reasoning_trace"),
         )

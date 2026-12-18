@@ -406,6 +406,58 @@ def test_should_compare_facts_predicate():
     assert _should_compare_facts(f1, f4_same_doc) is False
 
 
+def test_classify_relationship_normalization_and_confidence_clamping():
+    """Verify classify_relationship normalizes case/whitespace in type and clamps confidence scores."""
+    import json
+    fact_a = Fact(id="fa", statement="GDP grew 6.5%", category="GDP Growth", source_doc_id="d1")
+    fact_b = Fact(id="fb", statement="GDP grew 6.5%", category="GDP Growth", source_doc_id="d2")
+
+    # Case 1: out-of-range confidence and uppercase type
+    resp_high = MagicMock()
+    resp_high.text = json.dumps({
+        "relationship_type": "  CORROBORATES ",
+        "explanation": "  Exact match  ",
+        "confidence": 1.4,
+    })
+
+    # Case 2: non-numeric confidence falls back to 0.8
+    resp_bad_conf = MagicMock()
+    resp_bad_conf.text = json.dumps({
+        "relationship_type": "contradicts",
+        "explanation": "Conflicting values",
+        "confidence": "very_high",
+    })
+
+    # Case 3: uppercase UNRELATED returns None
+    resp_unrelated = MagicMock()
+    resp_unrelated.text = json.dumps({
+        "relationship_type": "UNRELATED",
+        "explanation": "Different topics",
+    })
+
+    mock_client = MagicMock()
+    mock_client.aio.models.generate_content = AsyncMock(
+        side_effect=[resp_high, resp_bad_conf, resp_unrelated]
+    )
+
+    with patch("google.genai.Client", return_value=mock_client):
+        rel1 = asyncio.run(classify_relationship(fact_a, fact_b, api_key="mock_key"))
+        rel2 = asyncio.run(classify_relationship(fact_a, fact_b, api_key="mock_key"))
+        rel3 = asyncio.run(classify_relationship(fact_a, fact_b, api_key="mock_key"))
+
+    assert rel1 is not None
+    assert rel1.relationship_type == "corroborates"
+    assert rel1.explanation == "Exact match"
+    assert rel1.confidence == 1.0
+
+    assert rel2 is not None
+    assert rel2.relationship_type == "contradicts"
+    assert rel2.confidence == 0.8
+
+    assert rel3 is None
+
+
+
 
 
 
